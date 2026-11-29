@@ -13,6 +13,7 @@ import {
   resolveDynamicGeminiAppModel,
   buildOpenClawProviderConfig,
   filterOpenClawModels,
+  MODEL_ALIASES,
   OPENCLAW_MODELS,
 } from '../extensions/openclaw/models.js';
 import {
@@ -81,6 +82,69 @@ test('model normalization, alias resolution, and Free-tier filtering work determ
   assert.deepEqual(filterOpenClawModels(OPENCLAW_MODELS, 'free').map((x) => x.id), ['gemini-auto']);
   assert.equal(buildOpenClawProviderConfig({ subscriptionTier: 'pro' }).models.length, 4);
   assert.equal(buildOpenClawProviderConfig({ subscriptionTier: 'free' }).models.length, 1);
+});
+
+test('Gemini Carbon is cataloged with Neon-equivalent metadata, aliased, and listed only for Google AI Ultra or unknown tiers', () => {
+  const manifestPath = path.resolve(import.meta.dirname, '..', 'extensions/openclaw/openclaw.plugin.json');
+  const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+  const catalog = manifest.modelCatalog.providers['gemini-app'].models;
+  assert.deepEqual(catalog.map((x) => x.id), ['gemini-neon', 'gemini-carbon', 'gemini-hydrogen', 'gemini-flash-lite', 'gemini-auto']);
+  assert.deepEqual(catalog.find((x) => x.id === 'gemini-carbon'), {
+    id: 'gemini-carbon',
+    name: 'Gemini Carbon',
+    reasoning: true,
+    input: ['text', 'image'],
+    cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+    contextWindow: 512000,
+    maxTokens: 16384,
+  });
+  assert.deepEqual(manifest.modelIdNormalization.providers['gemini-app'].aliases, MODEL_ALIASES);
+  assert.equal(MODEL_ALIASES.carbon, 'gemini-carbon');
+  assert.equal(MODEL_ALIASES['gemini-argon'], 'gemini-neon');
+
+  const runtimeCarbon = OPENCLAW_MODELS.find((x) => x.id === 'gemini-carbon');
+  assert.equal(runtimeCarbon.name, 'Gemini Carbon');
+  assert.equal(runtimeCarbon.contextWindow, 512000);
+  assert.equal(runtimeCarbon.maxTokens, 16384);
+  assert.equal(runtimeCarbon.reasoning, true);
+  assert.equal(typeof runtimeCarbon.thinkingLevelMap, 'object');
+  assert.equal(OPENCLAW_MODELS.findIndex((x) => x.id === 'gemini-carbon'), OPENCLAW_MODELS.findIndex((x) => x.id === 'gemini-neon') + 1);
+
+  assert.equal(normalizeGeminiAppModelId('carbon'), 'gemini-carbon');
+  assert.equal(normalizeGeminiAppModelId('gemini-carbon'), 'gemini-carbon');
+  assert.equal(normalizeGeminiAppModelId('gemini-app/gemini-carbon'), 'gemini-carbon');
+  assert.equal(normalizeGeminiAppModelId('models/gemini-carbon'), 'gemini-carbon');
+  assert.equal(normalizeGeminiAppModelId('GEMINI-CARBON'), 'gemini-carbon');
+  for (const hostile of ['__proto__', 'constructor', 'prototype', 'hasOwnProperty', 'toString']) {
+    assert.equal(normalizeGeminiAppModelId(hostile), null, `${hostile} must not resolve to a model`);
+    assert.equal(resolveDynamicGeminiAppModel(hostile), null, `${hostile} must not resolve dynamically`);
+  }
+  const resolved = resolveDynamicGeminiAppModel('carbon');
+  assert.equal(resolved.id, 'gemini-carbon');
+  assert.equal(resolved.provider, 'gemini-app');
+  assert.equal(resolved.contextWindow, 512000);
+  assert.equal(resolved.maxTokens, 16384);
+
+  const carbonIds = ['gemini-neon', 'gemini-carbon', 'gemini-hydrogen', 'gemini-flash-lite', 'gemini-auto'];
+  const withoutCarbon = carbonIds.filter((id) => id !== 'gemini-carbon');
+  for (const tier of ['ultra', 'ultra_neon', 'unknown', undefined]) {
+    assert.deepEqual(filterOpenClawModels(OPENCLAW_MODELS, tier).map((x) => x.id), carbonIds, `tier ${tier} keeps Carbon`);
+    assert.deepEqual(buildOpenClawProviderConfig({ subscriptionTier: tier }).models.map((x) => x.id), carbonIds);
+  }
+  for (const tier of ['plus', 'pro']) {
+    assert.deepEqual(filterOpenClawModels(OPENCLAW_MODELS, tier).map((x) => x.id), withoutCarbon, `tier ${tier} hides Carbon`);
+    assert.deepEqual(buildOpenClawProviderConfig({ subscriptionTier: tier }).models.map((x) => x.id), withoutCarbon);
+  }
+  assert.deepEqual(filterOpenClawModels(OPENCLAW_MODELS, 'free').map((x) => x.id), ['gemini-auto']);
+  // Tier strings are not property lookups: prototype names behave like an unknown tier.
+  for (const hostile of ['__proto__', 'constructor', 'prototype']) {
+    assert.deepEqual(filterOpenClawModels(OPENCLAW_MODELS, hostile).map((x) => x.id), carbonIds);
+  }
+
+  const providers = [];
+  createGeminiAppOpenClawPlugin().register({ registerProvider: (p) => providers.push(p), registerCommand: () => {} });
+  assert.equal(providers[0].isModernModelRef({ modelId: 'gemini-carbon' }), true);
+  assert.equal(providers[0].isModernModelRef({ modelId: 'carbon' }), true);
 });
 
 test('plugin register(api) registers gemini-app provider and /gemini-quota command', () => {

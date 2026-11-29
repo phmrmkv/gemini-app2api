@@ -15,9 +15,9 @@ const input = { model: HYDROGEN, messages: [{ role: 'user', content: 'Synthetic 
 const only = (bytes, n) => { const values = parse(bytes).filter(f => f.number === n); assert.equal(values.length, 1); return values[0]; };
 async function setup(t, options = {}) { const f = await fixture({ accountCount: 1, allowFailover: false, ...options }); t.after(f.close); return f; }
 
-test('Neon=3/Hydrogen=1/Lite=6 with temporary gemini-argon alias; retired gemini-flash is rejected; defaults and numeric/effort controls stay explicit', async t => {
-  assert.deepEqual(NATIVE_MODELS, ['gemini-neon', HYDROGEN, 'gemini-flash-lite']);
-  assert.deepEqual(MODEL_MODES, { 'gemini-neon': 3, [HYDROGEN]: 1, 'gemini-flash-lite': 6 });
+test('Neon=3/Carbon=8/Hydrogen=1/Lite=6 with temporary gemini-argon alias; retired gemini-flash is rejected; defaults and numeric/effort controls stay explicit', async t => {
+  assert.deepEqual(NATIVE_MODELS, ['gemini-neon', 'gemini-carbon', HYDROGEN, 'gemini-flash-lite']);
+  assert.deepEqual(MODEL_MODES, { 'gemini-neon': 3, 'gemini-carbon': 8, [HYDROGEN]: 1, 'gemini-flash-lite': 6 });
   assert.equal(normalizeChatRequest(input).thinking_level, 2);
   assert.equal(normalizeChatRequest({ messages: input.messages }).model, 'gemini-neon');
   assert.equal(normalizeChatRequest({ model: 'gemini-argon', messages: input.messages }).model, 'gemini-neon');
@@ -59,7 +59,8 @@ test('all four Hydrogen HTTP formats forward FAST and preserve requested/resolve
   assert.equal(models.data.some(m => m.id === 'gemini-flash'), false);
   assert.equal(models.data.find(m => m.id === 'gemini-neon').context_window, 512000); // advisory client budget
   assert.equal(models.data.find(m => m.id === HYDROGEN).context_window, 512000); // advisory client budget
-  assert.ok(models.data.filter(m => !['gemini-neon', HYDROGEN].includes(m.id)).every(m => !Object.hasOwn(m, 'context_window')));
+  assert.equal(models.data.find(m => m.id === 'gemini-carbon').context_window, 512000); // advisory client budget, same as Neon
+  assert.ok(models.data.filter(m => !['gemini-neon', 'gemini-carbon', HYDROGEN].includes(m.id)).every(m => !Object.hasOwn(m, 'context_window')));
   const before = (await (await f.admin('accounts')).json()).accounts[0];
   assert.equal(before.modelStates[HYDROGEN].state, 'unverified'); assert.equal(f.seen.length, 0);
   for (const api of ['chat', 'responses']) for (const stream of [false, true]) {
@@ -161,6 +162,8 @@ test('Hydrogen rejection is model-scoped, original diagnostics and quota provena
   assert.equal(safeAccountError(f.store.data.accounts[0].lastError).model, HYDROGEN);
   assert.equal(safeQuota({ source: 'official', provider: 'google-robin', status: 'ok', observedModel: HYDROGEN }).observedModel, HYDROGEN);
   assert.equal(safeQuota({ source: 'official', provider: 'google-robin', status: 'ok', observedModel: 'gemini-flash' }).observedModel, 'gemini-flash');
+  assert.equal(safeQuota({ source: 'official', provider: 'google-robin', status: 'ok', observedModel: 'gemini-carbon' }).observedModel, 'gemini-carbon');
+  for (const observedModel of ['__proto__', 'constructor', 'prototype']) assert.equal(Object.hasOwn(safeQuota({ source: 'official', provider: 'google-robin', status: 'ok', observedModel }), 'observedModel'), false);
   const legacyFlashError = {
     at: Date.now(),
     status: 502,

@@ -18,11 +18,17 @@ export const SUBSCRIPTION_LABELS = Object.freeze({
   ultra_neon: 'Ultra/Neon',
 });
 
+// The Gemini app offers Carbon only on Google AI Ultra: Free, Plus and Pro accounts (tier read from GetUserStatus) never list it.
+const CARBON_EXCLUDED_TIERS = new Set(['free', 'plus', 'pro']);
+
 export function filterGeminiModels(models, credential) {
   if (!Array.isArray(models)) return [];
   const tier = credential?.type === 'oauth' ? credential.subscriptionTier : undefined;
   if (tier === 'free') {
     return models.filter((m) => m.provider !== PROVIDER_ID || m.id === 'gemini-auto');
+  }
+  if (CARBON_EXCLUDED_TIERS.has(tier)) {
+    return models.filter((m) => m.provider !== PROVIDER_ID || m.id !== 'gemini-carbon');
   }
   return models;
 }

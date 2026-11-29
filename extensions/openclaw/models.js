@@ -7,6 +7,7 @@ export const PROVIDER_API = 'openai-completions';
 export const MODEL_ALIASES = Object.freeze({
   'gemini-argon': 'gemini-neon',
   neon: 'gemini-neon',
+  carbon: 'gemini-carbon',
   hydrogen: 'gemini-hydrogen',
   'flash-lite': 'gemini-flash-lite',
   auto: 'gemini-auto',
@@ -48,10 +49,16 @@ export function normalizeGeminiAppModelId(modelId) {
   return OPENCLAW_MODELS.some((m) => m.id === aliased) ? aliased : null;
 }
 
+// The Gemini app offers Carbon only on Google AI Ultra: Free, Plus and Pro accounts (tier read from GetUserStatus) never list it.
+const CARBON_EXCLUDED_TIERS = new Set(['free', 'plus', 'pro']);
+
 export function filterOpenClawModels(models = OPENCLAW_MODELS, subscriptionTier) {
   if (!Array.isArray(models)) return [];
   if (subscriptionTier === 'free') {
     return models.filter((m) => m.id === 'gemini-auto');
+  }
+  if (CARBON_EXCLUDED_TIERS.has(subscriptionTier)) {
+    return models.filter((m) => m.id !== 'gemini-carbon');
   }
   return [...models];
 }
