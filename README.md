@@ -23,6 +23,36 @@ Use your eligible Google Gemini accounts in **Pi**, **OpenClaw**, **OpenCode**, 
 
 </div>
 
+> [!NOTE]
+> **About this fork (phmrmkv/gemini-app2api).** This fork adds **Gemini 4 Carbon** (`gemini-carbon`, native mode `8`) on top of the upstream project and lists the models as `gemini-hydrogen`, `gemini-neon`, `gemini-carbon`, `gemini-flash-lite`. Everything else is upstream [ShawTim/gemini-app2api](https://github.com/ShawTim/gemini-app2api). Proposed upstream in [ShawTim/gemini-app2api#13](https://github.com/ShawTim/gemini-app2api/issues/13) (external pull requests are closed there).
+
+<details>
+<summary><strong>What this fork changes, and how it was verified</strong></summary>
+
+**Why.** Google AI Ultra accounts now get Gemini 4 Carbon in the Gemini app, and upstream rejects it (`400 UNSUPPORTED_MODEL`).
+
+**Live evidence** (Google AI Ultra account, 2026-11-29, no account data included)
+- `GetUserStatus` mode configuration (field 17) lists four allowed modes: Auto, `4 Hydrogen` (category 1), `4 Neon` (category 3) and `4 Carbon` (category **8**, described as "Code & complex work").
+- A real turn with request field `47 = 8` resolved field `41 = 8`, with no fallback (11) or downgrade reason (31). Attribution (field 30): `Used 4 Carbon High model` (thinking 2), `Used 4 Carbon Medium model` (thinking 4), `Used 4 Carbon model` (thinking 0 and 1; requesting 0 comes back as 1).
+- Mode 8, previously retired with Argon, now serves Carbon. Per the [Gemini app help page](https://support.google.com/gemini/answer/18648722), Carbon is listed only on the Google AI Ultra plan.
+
+**Changes**
+- `src/openai-contract.mjs`: `gemini-carbon` in `NATIVE_MODELS`, `MODEL_MODES` (8) and `MODEL_SPECS`. The default model stays `gemini-neon` (chosen by id); `gemini-argon` still aliases to `gemini-neon`; `/ready`, `native_search` and the native diagnostic stay Neon-only.
+- Verification: a `gemini-carbon` turn is accepted only with resolved mode 8 **and** attribution matching `/\bcarbon\b/i`. Cross-model evidence is rejected as `MODEL_DOWNGRADE_REJECTED`, in both directions.
+- Plan routing: accounts with a confirmed Free, Plus or Pro subscription are kept out of `gemini-carbon` routing, with the same semantics as the upstream Free-account Neon rule.
+- `MODEL_SPECS` for Carbon mirrors Neon (`512000` advisory context). **Not needle-tested for Carbon.**
+- Admin console, the five extensions, docs and the CHANGELOG `Unreleased` entry updated. No package version changed (still `1.9.0`).
+- Model order changed to hydrogen, neon, carbon, flash-lite (separate commit `04fa84d`).
+
+**Tests** (offline suite on Linux, one file at a time)
+- 79/79 product programs, current contract, admin static, runner self-test, release check and all five `check-*-package` scripts pass.
+- Six deliberate sabotages (mode 3 instead of 8, attribution accepting anything in provider and in account state, Carbon removed from the attribution requirement, plan rule removed, attribution narrowed to "High") are each caught by the suite.
+- Not run: Playwright browser suite, Python SDK smoke, Docker smoke, live acceptance. Not tested on a real Pro or Plus account.
+
+**Commits:** [`c40200f`](https://github.com/phmrmkv/gemini-app2api/commit/c40200f) (Carbon), [`d266c5a`](https://github.com/phmrmkv/gemini-app2api/commit/d266c5a) (tests and docs), [`04fa84d`](https://github.com/phmrmkv/gemini-app2api/commit/04fa84d) (model order), [`cb91813`](https://github.com/phmrmkv/gemini-app2api/commit/cb91813) (merge onto upstream main). Branch on `v1.9.0`: [`feat/gemini-carbon`](https://github.com/phmrmkv/gemini-app2api/tree/feat/gemini-carbon).
+
+</details>
+
 > [!IMPORTANT]
 > **Unofficial interoperability research project.** Not affiliated with or endorsed by Google. Sign in personally with your own eligible Google accounts—no credentials, tokens, or Google binaries are distributed. Read [DISCLAIMER.md](DISCLAIMER.md).
 
