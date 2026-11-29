@@ -88,7 +88,7 @@ test('Gemini Carbon is cataloged with Neon-equivalent metadata, aliased, and lis
   const manifestPath = path.resolve(import.meta.dirname, '..', 'extensions/openclaw/openclaw.plugin.json');
   const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
   const catalog = manifest.modelCatalog.providers['gemini-app'].models;
-  assert.deepEqual(catalog.map((x) => x.id), ['gemini-neon', 'gemini-carbon', 'gemini-hydrogen', 'gemini-flash-lite', 'gemini-auto']);
+  assert.deepEqual(catalog.map((x) => x.id), ['gemini-hydrogen', 'gemini-neon', 'gemini-carbon', 'gemini-flash-lite', 'gemini-auto']);
   assert.deepEqual(catalog.find((x) => x.id === 'gemini-carbon'), {
     id: 'gemini-carbon',
     name: 'Gemini Carbon',
@@ -125,7 +125,7 @@ test('Gemini Carbon is cataloged with Neon-equivalent metadata, aliased, and lis
   assert.equal(resolved.contextWindow, 512000);
   assert.equal(resolved.maxTokens, 16384);
 
-  const carbonIds = ['gemini-neon', 'gemini-carbon', 'gemini-hydrogen', 'gemini-flash-lite', 'gemini-auto'];
+  const carbonIds = ['gemini-hydrogen', 'gemini-neon', 'gemini-carbon', 'gemini-flash-lite', 'gemini-auto'];
   const withoutCarbon = carbonIds.filter((id) => id !== 'gemini-carbon');
   for (const tier of ['ultra', 'ultra_neon', 'unknown', undefined]) {
     assert.deepEqual(filterOpenClawModels(OPENCLAW_MODELS, tier).map((x) => x.id), carbonIds, `tier ${tier} keeps Carbon`);

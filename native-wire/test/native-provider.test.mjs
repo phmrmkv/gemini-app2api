@@ -35,10 +35,10 @@ function response() {
 }
 const rejects = (promise, code, status = 502) => assert.rejects(promise, error => error.code === code && error.status === status && !error.message.includes('fixture'));
 
-test('advertised models are exact modes 3/8/1/6, selected model labels, gemini-argon alias, and unique result ids', async () => {
-  assert.deepEqual(NATIVE_MODELS, ['gemini-neon', 'gemini-carbon', 'gemini-hydrogen', 'gemini-flash-lite']);
+test('advertised models are exact modes 1/3/8/6, selected model labels, gemini-argon alias, and unique result ids', async () => {
+  assert.deepEqual(NATIVE_MODELS, ['gemini-hydrogen', 'gemini-neon', 'gemini-carbon', 'gemini-flash-lite']);
   const ids = new Set();
-  for (const [model, mode] of [['gemini-neon', 3], ['gemini-carbon', 8], ['gemini-hydrogen', 1], ['gemini-flash-lite', 6]]) {
+  for (const [model, mode] of [['gemini-hydrogen', 1], ['gemini-neon', 3], ['gemini-carbon', 8], ['gemini-flash-lite', 6]]) {
     const { p, state } = fixture([event(frame('ok', { mode })), end()]);
     const result = await p.runTurn('a', request({ model: 'models/' + model }));
     assert.equal(result.model, model); assert.equal(result.content, 'ok');

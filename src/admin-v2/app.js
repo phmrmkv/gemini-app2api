@@ -952,7 +952,7 @@ function telemetryErrorChips(stats = {}) {
 }
 function overviewModelTelemetry() {
   const o = S.overview || {};
-  const models = o.models || ['gemini-neon', 'gemini-carbon', 'gemini-hydrogen', 'gemini-flash-lite'];
+  const models = o.models || ['gemini-hydrogen', 'gemini-neon', 'gemini-carbon', 'gemini-flash-lite'];
   const byModel = o.modelTelemetry?.byModel || {};
   return panel(
     L('Model Traffic & Reliability', '模型流量與穩定性分佈'),
@@ -985,7 +985,7 @@ function overviewModelTelemetry() {
   );
 }
 function accountModelTelemetryView(a) {
-  const models = S.overview?.models || Object.keys(a.modelTelemetry || {}) || ['gemini-neon', 'gemini-carbon', 'gemini-hydrogen', 'gemini-flash-lite'];
+  const models = S.overview?.models || Object.keys(a.modelTelemetry || {}) || ['gemini-hydrogen', 'gemini-neon', 'gemini-carbon', 'gemini-flash-lite'];
   const matrix = a.modelTelemetry || {};
   return el('section', { class: 'drawer-section drawer-model-telemetry', 'data-account-model-telemetry': a.id },
     el('h3', { class: 'drawer-section-title' },
@@ -1206,7 +1206,7 @@ function poolPulseGrid() {
 function presetSnippetText(preset = S.preset) {
   const base = gatewayBaseUrl();
   if (preset === 'cline') {
-    return `// Plan / Daily Flagship: gemini-neon (512k Pro · ~1.6-2x quota; gemini-argon aliases here)\n// Fast / High-Volume:    gemini-hydrogen (512k · ~2x faster)\n// Google AI Ultra only:  gemini-carbon\n{\n  "apiProvider": "openai",\n  "openAiBaseUrl": ${JSON.stringify(base)},\n  "openAiModelId": "gemini-neon"\n}`;
+    return `// Fast / High-Volume:    gemini-hydrogen (512k · ~2x faster)\n// Plan / Daily Flagship: gemini-neon (512k Pro · ~1.6-2x quota; gemini-argon aliases here)\n// Google AI Ultra only:  gemini-carbon\n{\n  "apiProvider": "openai",\n  "openAiBaseUrl": ${JSON.stringify(base)},\n  "openAiModelId": "gemini-neon"\n}`;
   }
   if (preset === 'mcp') {
     const mcpUrl = gatewayMcpUrl();
@@ -1637,7 +1637,7 @@ async function copyClientExample() {
   if (await copy(snippet(), L('Example copied. Run it in your client; no connection was tested.', '已複製範例。請在客戶端執行；尚未進行連線測試。'))) { S.configCopied = true; updateContent(); }
 }
 function modelsPage() {
-  const options = modelOptions(); if (!options.some(([m]) => m === S.clientModel)) S.clientModel = options[0]?.[0] || '';
+  const options = modelOptions(); if (!options.some(([m]) => m === S.clientModel)) S.clientModel = options.some(([m]) => m === 'gemini-neon') ? 'gemini-neon' : (options[0]?.[0] || '');
   const base = location.protocol === 'file:' ? '<GATEWAY_ORIGIN>/v1' : `${location.origin}/v1`;
   const mcpUrl = location.protocol === 'file:' ? '<GATEWAY_ORIGIN>/mcp' : `${location.origin}/mcp`;
   const mcpOn = mcpEndpointEnabled();
@@ -1669,7 +1669,7 @@ function modelsPage() {
 }
 function playgroundPage() {
   const options = modelOptions();
-  if (!options.some(([m]) => m === S.testModel)) S.testModel = options[0]?.[0] || '';
+  if (!options.some(([m]) => m === S.testModel)) S.testModel = options.some(([m]) => m === 'gemini-neon') ? 'gemini-neon' : (options[0]?.[0] || '');
   const modelSelect = select('playground-model', options.length ? options : [['', L('No models reported', '未有回報模型')]], S.testModel, value => { S.testModel = value; });
   modelSelect.disabled = !options.length || S.testBusy;
   const result = S.testResult;
@@ -2036,10 +2036,10 @@ function emptyDemoTelemetryEntry() {
     lastUsedAt: null,
   };
 }
-function emptyDemoModelTelemetry(models = ['gemini-neon', 'gemini-carbon', 'gemini-hydrogen', 'gemini-flash-lite']) {
+function emptyDemoModelTelemetry(models = ['gemini-hydrogen', 'gemini-neon', 'gemini-carbon', 'gemini-flash-lite']) {
   return { zeroPromptLogging: true, models: [...models], byModel: Object.fromEntries(models.map(m => [m, emptyDemoTelemetryEntry()])) };
 }
-function summarizeDemoModelTelemetry(accounts = [], models = ['gemini-neon', 'gemini-carbon', 'gemini-hydrogen', 'gemini-flash-lite']) {
+function summarizeDemoModelTelemetry(accounts = [], models = ['gemini-hydrogen', 'gemini-neon', 'gemini-carbon', 'gemini-flash-lite']) {
   const byModel = Object.fromEntries(models.map(m => [m, emptyDemoTelemetryEntry()]));
   for (const a of accounts) {
     for (const m of models) {
@@ -2068,7 +2068,7 @@ function syncDemoState(target = demo) {
 }
 function makeDemo() {
   const now = Date.now(), ago = seconds => new Date(now - seconds * 1000).toISOString();
-  const models = ['gemini-neon', 'gemini-carbon', 'gemini-hydrogen', 'gemini-flash-lite'];
+  const models = ['gemini-hydrogen', 'gemini-neon', 'gemini-carbon', 'gemini-flash-lite'];
   const entry = (requests, successes, failures, inFlight, outputBytes, retries, softErrors, quotaErrors, errorCounts, lastUsedAt) => ({
     requests, successes, failures, inFlight, outputBytes, retries, softErrors, quotaErrors,
     errorCounts: { quota: 0, auth: 0, precondition: 0, transient: 0, soft_error: 0, protocol: 0, other: 0, ...errorCounts },

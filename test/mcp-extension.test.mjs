@@ -349,13 +349,13 @@ test('ask_gemini, gemini_search, and gemini_quota work in direct mode, free-tier
 
 test('MCP ask_gemini offers gemini-carbon in direct and gateway schemas, sends native mode 8 on Ultra, and still routes Free to gemini-auto', async () => {
   const direct = MCP_TOOL_DEFINITIONS.find((x) => x.name === 'ask_gemini').inputSchema.properties.model.enum;
-  assert.deepEqual(direct, ['gemini-neon', 'gemini-carbon', 'gemini-hydrogen', 'gemini-flash-lite', 'gemini-auto']);
+  assert.deepEqual(direct, ['gemini-hydrogen', 'gemini-neon', 'gemini-carbon', 'gemini-flash-lite', 'gemini-auto']);
   const gatewayHandlers = createMcpToolHandlers({
     authManager: {},
     env: { GEMINI_GATEWAY_URL: 'http://127.0.0.1:49688', GEMINI_GATEWAY_API_KEY: 'gw-key' },
   });
   const gatewayEnum = gatewayHandlers.tools.find((x) => x.name === 'ask_gemini').inputSchema.properties.model.enum;
-  assert.deepEqual(gatewayEnum, ['gemini-neon', 'gemini-carbon', 'gemini-hydrogen', 'gemini-flash-lite']);
+  assert.deepEqual(gatewayEnum, ['gemini-hydrogen', 'gemini-neon', 'gemini-carbon', 'gemini-flash-lite']);
 
   const str = (n, value) => m(n, Buffer.from(value));
   const frame = (text, { mode, thinking, attribution }) =>

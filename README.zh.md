@@ -98,7 +98,7 @@ docker run -d --name gemini-app2api --init --restart unless-stopped \
 | **Base URL** | `http://127.0.0.1:18989/v1` *（或 Compose 內網 `http://gateway:18989/v1`／自訂 HTTPS 代理）* |
 | **MCP 端點** | `http://127.0.0.1:18989/mcp` *（Streamable HTTP；可於後台 **設定** 一鍵開關；stdio 橋接可用 `bin/gemini-gateway mcp`）* |
 | **API Key** | 於後台 **API keys** 建立的客戶端金鑰 *（同時驗證 `/v1/*` 與 `/mcp`）* |
-| **模型** | `gemini-neon` *（旗艦 Pro；`gemini-argon` 自動別名至此）*、`gemini-carbon` *（Gemini 4 Carbon；僅限 Google AI Ultra 帳戶）*、`gemini-hydrogen` *（高速）*、`gemini-flash-lite` |
+| **模型** | `gemini-hydrogen` *（高速）*、`gemini-neon` *（旗艦 Pro；`gemini-argon` 自動別名至此）*、`gemini-carbon` *（Gemini 4 Carbon；僅限 Google AI Ultra 帳戶）*、`gemini-flash-lite` |
 | **端點** | `GET /v1/models` · `POST /v1/chat/completions` · `POST /v1/responses` · `POST /mcp`（[完整規格](docs/API_SUPPORT.md)） |
 
 ```sh
@@ -142,7 +142,7 @@ curl -fsS http://127.0.0.1:18989/v1/chat/completions \
   wire_api = "responses"
   ```
 - **Cline / Roo Code：** 選擇 `OpenAI Compatible`，Base URL `http://127.0.0.1:18989/v1`，模型填 `gemini-hydrogen` 或 `gemini-neon`。
-- **Cursor：** Settings → Models 新增 `gemini-neon` / `gemini-hydrogen` → 開啟 Override OpenAI Base URL（若經 Cursor 雲端中繼需配置 HTTPS 隧道）。
+- **Cursor：** Settings → Models 新增 `gemini-hydrogen` / `gemini-neon` → 開啟 Override OpenAI Base URL（若經 Cursor 雲端中繼需配置 HTTPS 隧道）。
 - **Cherry Studio / Open WebUI / SDK：** 新增 OpenAI Provider 指向 `http://127.0.0.1:18989/v1`；完整範例見 [`examples/client.mjs`](examples/client.mjs) 與 [`examples/client.py`](examples/client.py)。
 
 </details>
@@ -154,9 +154,9 @@ curl -fsS http://127.0.0.1:18989/v1/chat/completions \
 
 | 模型別名 | 定位 | 原生模式 | 建議 `context_window` |
 |---|---|---:|---|
+| **`gemini-hydrogen`** | Gemini 4 Hydrogen 低延遲日常推理（快 ~1.7–2.6 倍、更省額度） | `FAST` (`1`) | `512,000` |
 | **`gemini-neon`** | Gemini 4 Neon 旗艦 Pro 深度推理與開發（`gemini-argon` 自動別名至此） | `PRO` (`3`) | `512,000` |
 | **`gemini-carbon`** | Gemini 4 Carbon（Gemini 應用模式 8）；在 Gemini 應用中僅限 Google AI Ultra 帳戶使用。`512,000` 與 Neon 為同一建議值（走同一應用路徑），尚未對 Carbon 做過大海撈針測試 | `ULTRA` (`8`) | `512,000` |
-| **`gemini-hydrogen`** | Gemini 4 Hydrogen 低延遲日常推理（快 ~1.7–2.6 倍、更省額度） | `FAST` (`1`) | `512,000` |
 | **`gemini-flash-lite`** | 高吞吐輕量任務 | `6` | — |
 
 Gemini AI Pro 帳戶實測 `GetUsageInfo` 參考數據（`neon_pro_policy`，非官方 SLA 承諾）：

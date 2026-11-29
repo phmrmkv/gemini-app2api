@@ -6,9 +6,9 @@ export const PROVIDER_API = 'openai-completions';
 
 export const MODEL_ALIASES = Object.freeze({
   'gemini-argon': 'gemini-neon',
+  hydrogen: 'gemini-hydrogen',
   neon: 'gemini-neon',
   carbon: 'gemini-carbon',
-  hydrogen: 'gemini-hydrogen',
   'flash-lite': 'gemini-flash-lite',
   auto: 'gemini-auto',
 });

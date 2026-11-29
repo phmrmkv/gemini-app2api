@@ -1,7 +1,7 @@
 {
   "name": "opencode-gemini-app",
   "version": "0.1.7",
-  "description": "Zero-dependency native Google Gemini HTTP/2 provider plugin for OpenCode (Gemini Neon, Carbon, Hydrogen, Flash Lite, Auto) using your Google Gemini subscription via OAuth.",
+  "description": "Zero-dependency native Google Gemini HTTP/2 provider plugin for OpenCode (Gemini Hydrogen, Neon, Carbon, Flash Lite, Auto) using your Google Gemini subscription via OAuth.",
   "license": "MIT",
   "author": "shawtim",
   "homepage": "https://github.com/ShawTim/gemini-app2api/blob/main/extensions/opencode/README.md",
@@ -17,9 +17,9 @@
     "opencode",
     "opencode-plugin",
     "gemini",
+    "gemini-hydrogen",
     "gemini-neon",
     "gemini-carbon",
-    "gemini-hydrogen",
     "oauth",
     "http2"
   ],
