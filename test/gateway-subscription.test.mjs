@@ -401,8 +401,9 @@ test('confirmed Free subscription invalidates stale pre-Free Neon verification a
 
 test('Carbon verification needs mode 8 plus Carbon attribution and records attributionVerified; Neon, Hydrogen and Flash Lite keep their own rules', () => {
   const CARBON = 'gemini-carbon';
-  assert.equal(hasCarbonAttribution('Used 4 Carbon High model'), true);
-  for (const value of ['Used 4 Neon High model', 'Used 4 Hydrogen High model', 'Used 4 Carbonara model', '', null, undefined, 8]) assert.equal(hasCarbonAttribution(value), false);
+  // Real attributions seen on a Google AI Ultra account: High (level 2), Medium (level 4) and the plain form (levels 0 and 1).
+  for (const value of ['Used 4 Carbon High model', 'Used 4 Carbon Medium model', 'Used 4 Carbon model']) assert.equal(hasCarbonAttribution(value), true, value);
+  for (const value of ['Used 4 Neon High model', 'Used 4 Hydrogen High model', 'Used 4 Carbonara model', 'Used 4 Carbonated model', '', null, undefined, 8]) assert.equal(hasCarbonAttribution(value), false);
   assert.deepEqual(verifiedState(CARBON, { model: CARBON, resolvedModeCategory: 8, attribution: 'Used 4 Carbon High model' }, 1000), { state: 'verified', checkedAt: 1000, mode: 8, attributionVerified: true });
   for (const result of [
     { model: CARBON, resolvedModeCategory: 8 },
@@ -499,6 +500,7 @@ test('Pool and HTTP keep Carbon off confirmed Free/Plus/Pro accounts, route it t
   assert.equal(ultra.modelStates['gemini-carbon'].state, 'verified'); assert.equal(ultra.modelStates['gemini-carbon'].mode, 8);
   assert.equal(f.store.data.accounts[1].providerStates['gemini-carbon'].attributionVerified, true);
   assert.equal(ultra.modelStates['gemini-neon'].state, 'unverified');
+  assert.equal((await (await f.request('/ready')).json()).upstreamVerified, false); // /ready stays Neon-only: a verified Carbon turn does not move it
   // Without an Ultra account in the pool Carbon is refused before any upstream call, while Neon is still served.
   f.store.data.accounts[1].enabled = false;
   const refused = await f.api('/v1/chat/completions', { method: 'POST', body }); assert.equal(refused.status, 503); await refused.text();

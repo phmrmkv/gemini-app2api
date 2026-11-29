@@ -76,6 +76,13 @@ test('gemini-carbon requires resolved mode 8 plus Carbon attribution, and Carbon
     assert.equal(state.options[0].modeCategory, 8); assert.equal(state.options[0].thinkingLevel, 2);
     assert.equal(result.resolvedModeCategory, 8); assert.equal(result.attribution, 'Used 4 Carbon High model');
   }
+  // Real attributions seen on a Google AI Ultra account: High (level 2), Medium (level 4) and the plain form (levels 0 and 1).
+  for (const [thinking, attribution] of [[2, 'Used 4 Carbon High model'], [4, 'Used 4 Carbon Medium model'], [1, 'Used 4 Carbon model'], [0, 'Used 4 Carbon model']]) {
+    const { p } = fixture([event(frame('ok', { mode: 8, thinking, attribution })), end()]);
+    const result = await p.runTurn('a', request({ model: 'gemini-carbon' }));
+    assert.equal(result.model, 'gemini-carbon'); assert.equal(result.content, 'ok');
+    assert.equal(result.resolvedModeCategory, 8); assert.equal(result.attribution, attribution);
+  }
   // A Carbon request is downgraded by another model's attribution, no attribution, or any resolved mode other than 8.
   for (const info of [
     { mode: 8, attribution: 'Used 4 Neon High model' }, { mode: 8, attribution: 'Used 4 Hydrogen High model' }, { mode: 8, attribution: 'Used 4 Argon model' },
@@ -92,6 +99,11 @@ test('gemini-carbon requires resolved mode 8 plus Carbon attribution, and Carbon
   ]) {
     const { p } = fixture([event(frame('ok', info)), end()]);
     await rejects(p.runTurn('a', request({ model })), 'MODEL_DOWNGRADE_REJECTED');
+  }
+  // Prefix lookalikes of the word are not Carbon attribution.
+  for (const attribution of ['Used 4 Carbonated model', 'Used 4 Carbonara model']) {
+    const { p } = fixture([event(frame('ok', { mode: 8, attribution })), end()]);
+    await rejects(p.runTurn('a', request({ model: 'gemini-carbon' })), 'MODEL_DOWNGRADE_REJECTED');
   }
   // Prototype-like ids are never a model: rejected before token access or inference, so MODEL_MODES is never read for them.
   const { p, state } = fixture();
@@ -244,6 +256,55 @@ test('final mode, boolean completion evidence, resolved thinking and setup error
 
 test('empty initialization with no completion or gRPC terminal status is incomplete, not a successful empty turn', async () => {
   await rejects(fixture([event(m(1003,Buffer.alloc(0))),end(null)]).p.runTurn('a',request()),'INCOMPLETE_NATIVE_RESPONSE');
+});
+
+test('gemini-carbon enforces mode 8 plus Carbon attribution across incremental and error paths', async () => {
+  for (const attribution of ['Used 4 Carbon High model', 'Used 4 Carbon Medium model', 'Used 4 Carbon model']) {
+    const deltas = [];
+    const { p } = fixture([event(frame('ok', { mode: 8, attribution })), end()]);
+    const result = await p.runTurn('a', request({ model: 'gemini-carbon' }), item => deltas.push(item), { incrementalOutput: true });
+    assert.equal(result.model, 'gemini-carbon');
+    assert.equal(result.attribution, attribution);
+    assert.equal(deltas.filter(d => d.content).map(d => d.content).join(''), 'ok');
+  }
+  // Neon attribution, no attribution, an empty one or a wrong resolved mode never release output on either path.
+  for (const info of [{ mode: 8, attribution: 'Used 4 Neon High model' }, { mode: 8, attribution: null }, { mode: 8, attribution: '' }, { mode: 3, attribution: 'Used 4 Carbon High model' }]) {
+    for (const incrementalOutput of [false, true]) {
+      const { p, state } = fixture([], {
+        openTurn: () => ({
+          events: { async *[Symbol.asyncIterator]() {
+            yield event(frame('LEAKED_TEXT\n' + fence, { ...info, complete: true }));
+            yield end();
+          } },
+          cancel() { state.cancelled++; },
+        }),
+      });
+      const deltas = [];
+      await assert.rejects(
+        p.runTurn('a', request({ model: 'gemini-carbon', tools }), item => deltas.push(item), { incrementalOutput }),
+        error => error.code === 'MODEL_DOWNGRADE_REJECTED' && error.status === 502 && error.unverifiedOutput === true && error.partialResult === undefined,
+      );
+      assert.deepEqual(deltas.filter(d => d.content || d.call), []);
+    }
+  }
+  // Delayed attribution withholds incremental text until Carbon attribution arrives.
+  const stages = [];
+  const deltas = [];
+  const delayed = fixture([], {
+    openTurn: () => ({
+      events: { async *[Symbol.asyncIterator]() {
+        yield event(frame('hello ', { mode: 8, attribution: null, complete: false }));
+        stages.push(deltas.filter(d => d.content).map(d => d.content).join(''));
+        yield event(frame('hello world', { mode: 8, attribution: 'Used 4 Carbon Medium model', thinking: 4, complete: true }));
+        yield end();
+      } },
+      cancel() {},
+    }),
+  });
+  const ok = await delayed.p.runTurn('a', request({ model: 'gemini-carbon' }), item => deltas.push(item), { incrementalOutput: true });
+  assert.deepEqual(stages, ['']);
+  assert.equal(ok.content, 'hello world');
+  assert.equal(deltas.filter(d => d.content).map(d => d.content).join(''), 'hello world');
 });
 
 test('gemini-hydrogen enforces field 30 Hydrogen attribution across buffered, incremental and error paths', async () => {

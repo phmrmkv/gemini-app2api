@@ -67,7 +67,13 @@ function buildNativeFrame(
     complete = true,
     thinking = 2,
     responseId = 'resp_synthetic_1',
-    attribution = mode === 1 ? 'Used 4 Hydrogen High model' : mode === 3 ? 'Used 4 Neon High model' : undefined,
+    attribution = mode === 1
+      ? 'Used 4 Hydrogen High model'
+      : mode === 3
+        ? 'Used 4 Neon High model'
+        : mode === 8
+          ? 'Used 4 Carbon High model'
+          : undefined,
   } = {},
 ) {
   const modelFields = Buffer.concat([
@@ -1452,7 +1458,7 @@ test('registerGeminiAppExtension streams end-to-end when transcript helpers are 
     },
   );
 
-  const model = registeredProvider.models[1];
+  const model = registeredProvider.models.find((m) => m.id === 'gemini-hydrogen');
   const stream = registeredProvider.api.streamSimple(
     model,
     {
@@ -1559,7 +1565,7 @@ test('registerGeminiAppExtension falls back to 2-arg registerProvider(id, config
 
   const result = await config
     .streamSimple(
-      config.models[1],
+      config.models.find((m) => m.id === 'gemini-hydrogen'),
       { systemPrompt: '2-arg sys', messages: [{ role: 'user', content: 'hello', timestamp: 1 }] },
       { apiKey: 'fixture-token' },
     )

@@ -210,6 +210,32 @@ test('OAuth login supports local browser flow, remote VPS callback flow, scoped 
   assert.equal(localRes.profiles[0].credential.access, 'tok_scoped_1');
   assert.equal(localRes.defaultModel, 'gemini-app/gemini-neon');
   assert.equal(localRes.configPatch.models.providers['gemini-app'].models.length, 4);
+  // The end-of-login text follows the plan: Pro does not mention Carbon, Ultra does.
+  const loginNotes = (res) => res.notes[res.notes.length - 1];
+  assert.equal(localRes.notes[0].includes('(AI Pro'), true);
+  assert.equal(loginNotes(localRes).includes('gemini-carbon'), false);
+  const ultraProvider = buildGeminiAppOpenClawProvider({
+    startLoopbackLogin: async () => ({
+      authorizationUrl: 'https://accounts.google.com/o/oauth2/auth?state=synthetic',
+      done: Promise.resolve({ accessToken: 'tok_initial_flexible', refreshToken: 'tok_refresh_1', expiresInSeconds: 3600 }),
+      completeCallbackUrl: async () => {},
+      close() {},
+    }),
+    acceptGoogleMainTerms: async () => ({ accepted: true }),
+    fetchGoogleUsageInfo: async () => ({ payload: Buffer.from('synthetic') }),
+    decodeSubscription: () => ({ tier: 'ultra' }),
+    identifyGoogleAccount: async () => ({ email: 'Dev@Example.com', subject: 'sub_1' }),
+    refreshNativeCredential: async () => ({ accessToken: 'tok_scoped_ultra', refreshToken: 'tok_refresh_ultra', expiresInSeconds: 3600 }),
+  });
+  const ultraRes = await ultraProvider.auth[0].run({
+    isRemote: false,
+    openUrl: async () => {},
+    prompter: { note: async () => {}, progress: () => ({ update() {}, stop() {} }) },
+    assertCurrent() {},
+  });
+  assert.equal(ultraRes.profiles[0].credential.subscriptionTier, 'ultra');
+  assert.equal(loginNotes(ultraRes).includes('gemini-carbon (512k, Google AI Ultra)'), true);
+  assert.equal(ultraRes.configPatch.models.providers['gemini-app'].models.length, 5);
 
   // Remote VPS flow (copy-paste localhost callback URL)
   const remoteRes = await provider.auth[0].run({

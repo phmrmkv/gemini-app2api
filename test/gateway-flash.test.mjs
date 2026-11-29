@@ -97,7 +97,7 @@ test('Hydrogen refuses other resolved modes and legacy/missing field-30 attribut
   const f = await setup(t, {
     turns: [
       { text: 'SYNTHETIC_WRONG_MODEL_OUTPUT', mode: 6 },
-      { text: 'SYNTHETIC_WRONG_MODEL_OUTPUT', mode: 8 },
+      { text: 'SYNTHETIC_WRONG_MODEL_OUTPUT', mode: 8, attribution: 'Used 4 Hydrogen High model' },
       { text: longDowngradeText, mode: 1, attribution: 'Used 3.5 Flash model' },
       { text: longDowngradeText, mode: 1, attribution: 'Used 3.5 Flash model' },
       { text: longDowngradeText, mode: 1, attribution: 'Used 3.5 Flash model' },
@@ -135,6 +135,51 @@ test('Hydrogen refuses other resolved modes and legacy/missing field-30 attribut
   assert.equal(verifiedState(HYDROGEN, { model: HYDROGEN, resolvedModeCategory: 1, attribution: 'Used 4 Hydrogen High model' }).mode, 1);
   assert.equal(modelStates({ providerStates: { [HYDROGEN]: { state: 'verified', checkedAt: Date.now(), mode: 1 } } })[HYDROGEN].state, 'unverified');
   assert.equal(modelStates({ providerStates: { [HYDROGEN]: { state: 'verified', checkedAt: Date.now(), mode: 1, attributionVerified: true } } })[HYDROGEN].state, 'verified');
+});
+
+test('Carbon releases JSON/SSE output only after mode 8 plus Carbon attribution, and a Neon-attributed final frame fails with MODEL_DOWNGRADE_REJECTED', async t => {
+  const CARBON = 'gemini-carbon';
+  const carbonInput = { model: CARBON, messages: [{ role: 'user', content: 'Synthetic Carbon request' }] };
+  const leak = 'SYNTHETIC_CARBON_DOWNGRADE_OUTPUT_'.repeat(120) + '\n' + toolBlock;
+  const f = await setup(t, {
+    turns: [
+      { text: 'Synthetic Carbon answer', mode: 8, attribution: 'Used 4 Carbon High model' },
+      { text: 'Synthetic Carbon answer', mode: 8, attribution: 'Used 4 Carbon Medium model' },
+      { text: 'Synthetic Carbon answer', mode: 8, attribution: 'Used 4 Carbon model' },
+      { text: leak, mode: 8, attribution: 'Used 4 Neon High model' },
+      { text: leak, mode: 8, attribution: 'Used 4 Neon High model' },
+      { text: leak, mode: 8, attribution: 'Used 4 Neon High model' },
+      { text: leak, mode: 8, attribution: 'Used 4 Neon High model' },
+    ],
+  });
+  for (const stream of [false, true]) {
+    const r = await f.api('/v1/chat/completions', { method: 'POST', body: { ...carbonInput, stream } });
+    assert.equal(r.status, 200);
+    const wire = await r.text();
+    assert.ok(wire.includes('Synthetic Carbon answer'));
+    assert.ok(wire.includes(`"model":"${CARBON}"`));
+  }
+  const incremental = await f.api('/v1/responses', { method: 'POST', body: { model: CARBON, input: 'Synthetic Carbon', stream: true } });
+  assert.equal(incremental.status, 200); assert.ok((await incremental.text()).includes('response.completed'));
+  assert.equal(f.seen.length, 3); assert.ok(f.seen.every(turn => turn.modeCategory === 8));
+  const verified = (await (await f.admin('accounts')).json()).accounts[0];
+  assert.equal(verified.modelStates[CARBON].state, 'verified'); assert.equal(verified.modelStates[CARBON].mode, 8);
+  assert.equal(verified.modelStates['gemini-neon'].state, 'unverified');
+  assert.equal((await (await f.request('/ready')).json()).upstreamVerified, false); // /ready stays Neon-only
+  // Neon attribution on a Carbon request: nothing is released, on the JSON path or the SSE path, and no failure is recorded as success.
+  for (const api of ['chat', 'responses']) for (const stream of [false, true]) {
+    const body = api === 'chat'
+      ? { ...carbonInput, stream, tools }
+      : { model: CARBON, input: 'Synthetic', stream, tools: responseTools };
+    const r = await f.api(api === 'chat' ? '/v1/chat/completions' : '/v1/responses', { method: 'POST', body });
+    assert.equal(r.status, 502);
+    assert.match(r.headers.get('content-type') ?? '', /application\/json/);
+    const raw = await r.text();
+    assert.equal(JSON.parse(raw).error.code, 'MODEL_DOWNGRADE_REJECTED');
+    assert.equal(raw.includes('SYNTHETIC_CARBON_DOWNGRADE_OUTPUT_'), false);
+    assert.equal(raw.includes('fixture_lookup'), false);
+    assert.equal(raw.includes('data: '), false);
+  }
 });
 
 test('Hydrogen prompt-tool calls and caller result IDs replay through both APIs', async t => {
