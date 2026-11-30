@@ -1371,7 +1371,6 @@ test("drawer preserves deep links across delayed account list refresh, keeps scr
     modelStates: {
       'gemini-hydrogen': { state: 'unverified' },
       'gemini-neon': { state: 'unverified' },
-      'gemini-flash-lite': { state: 'unverified' },
     },
   };
   const accDelayed = {

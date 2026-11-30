@@ -103,7 +103,7 @@ test('demo API actions are synthetic and never call fetch', async () => {
   const overview = await f.api('/overview');
   assert.equal(overview.mode, 'native-direct');
   assert.equal(overview.toolProtocol, 'prompt');
-  assert.deepEqual(overview.models, ['gemini-hydrogen', 'gemini-neon', 'gemini-carbon', 'gemini-flash-lite']);
+  assert.deepEqual(overview.models, ['gemini-hydrogen', 'gemini-neon', 'gemini-carbon']);
   assert.ok(overview.accounts.every(a => a.quota.remainingPercent === null));
   assert.equal(calls, 0);
   await f.api('/accounts/acct_primary', { method: 'PATCH', data: { enabled: false } });
@@ -574,7 +574,7 @@ test('account deep-link lookup survives prior errors, failed older refreshes, an
     status: 200,
     json: async () => ({
       version: '1.0.0',
-      models: ['gemini-argon', 'gemini-hydrogen', 'gemini-flash-lite'],
+      models: ['gemini-argon', 'gemini-hydrogen', 'gemini-neon'],
       accounts,
       requests: [],
       sessions: [],
@@ -594,7 +594,7 @@ test('account deep-link lookup survives prior errors, failed older refreshes, an
     f.S.accounts = [{ id: 'acc_1' }];
     f.S.overview = {
       version: '1.0.0',
-      models: ['gemini-argon', 'gemini-hydrogen', 'gemini-flash-lite'],
+      models: ['gemini-argon', 'gemini-hydrogen', 'gemini-neon'],
       accounts: f.S.accounts,
       requests: [],
       sessions: [],
@@ -943,11 +943,11 @@ test('GitHub star prompt shows only for real active workspaces and stays permane
   assert.equal(demo.shouldShowStarPrompt(), false);
 });
 
-test('Carbon is the fourth model: demo lists it, plan-gated to Ultra with its own wording, short chip label, snippets keep Neon as default', () => {
+test('Carbon is the third model: demo lists it, plan-gated to Ultra with its own wording, short chip label, snippets keep Neon as default', () => {
   const f = fixture(true);
   f.S.overview = f.makeDemo();
   f.S.accounts = f.S.overview.accounts;
-  assert.deepEqual(plain(f.S.overview.models), ['gemini-hydrogen', 'gemini-neon', 'gemini-carbon', 'gemini-flash-lite']);
+  assert.deepEqual(plain(f.S.overview.models), ['gemini-hydrogen', 'gemini-neon', 'gemini-carbon']);
   assert.deepEqual(Object.keys(f.S.overview.modelTelemetry.byModel), plain(f.S.overview.models));
   const [primary, secondary] = f.S.accounts;
   // Demo Pro account is plan-excluded from Carbon only; accounts with unknown plan are not excluded.
@@ -969,7 +969,7 @@ test('Carbon is the fourth model: demo lists it, plan-gated to Ultra with its ow
   f.S.lang = 'en';
   f.createdTexts.length = 0;
   f.accountModelChips(primary);
-  for (const label of ['hydrogen', 'neon', 'carbon', 'lite']) assert.ok(f.createdTexts.includes(label), `chip ${label}`);
+  for (const label of ['hydrogen', 'neon', 'carbon']) assert.ok(f.createdTexts.includes(label), `chip ${label}`);
   const hostile = ['__proto__', 'constructor', 'prototype'];
   f.S.overview.models = [...hostile, 'gemini-carbon'];
   f.createdTexts.length = 0;

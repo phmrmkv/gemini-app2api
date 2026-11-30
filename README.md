@@ -24,7 +24,7 @@ Use your eligible Google Gemini accounts in **Pi**, **OpenClaw**, **OpenCode**, 
 </div>
 
 > [!NOTE]
-> **About this fork (phmrmkv/gemini-app2api).** This fork adds **Gemini 4 Carbon** (`gemini-carbon`, native mode `8`) on top of the upstream project and lists the models as `gemini-hydrogen`, `gemini-neon`, `gemini-carbon`, `gemini-flash-lite`. Everything else is upstream [ShawTim/gemini-app2api](https://github.com/ShawTim/gemini-app2api). Proposed upstream in [ShawTim/gemini-app2api#13](https://github.com/ShawTim/gemini-app2api/issues/13) (external pull requests are closed there).
+> **About this fork (phmrmkv/gemini-app2api).** This fork adds **Gemini 4 Carbon** (`gemini-carbon`, native mode `8`) on top of the upstream project and lists the models as `gemini-hydrogen`, `gemini-neon`, `gemini-carbon`. Everything else is upstream [ShawTim/gemini-app2api](https://github.com/ShawTim/gemini-app2api). Proposed upstream in [ShawTim/gemini-app2api#13](https://github.com/ShawTim/gemini-app2api/issues/13) (external pull requests are closed there).
 
 <details>
 <summary><strong>What this fork changes, and how it was verified</strong></summary>
@@ -41,8 +41,8 @@ Use your eligible Google Gemini accounts in **Pi**, **OpenClaw**, **OpenCode**, 
 - Verification: a `gemini-carbon` turn is accepted only with resolved mode 8 **and** attribution matching `/\bcarbon\b/i`. Cross-model evidence is rejected as `MODEL_DOWNGRADE_REJECTED`, in both directions.
 - Plan routing: accounts with a confirmed Free, Plus or Pro subscription are kept out of `gemini-carbon` routing, with the same semantics as the upstream Free-account Neon rule.
 - `MODEL_SPECS` for Carbon mirrors Neon (`512000` advisory context). **Not needle-tested for Carbon.**
-- Admin console, the five extensions, docs and the CHANGELOG `Unreleased` entry updated. No package version changed (still `1.9.0`).
-- Model order changed to hydrogen, neon, carbon, flash-lite (separate commit `04fa84d`).
+- Admin console, the five extensions, docs and the CHANGELOG `1.9.1` entry updated. Gateway package version is `1.9.1`; extension versions are unchanged.
+- Model order changed to hydrogen, neon, carbon (separate commit `04fa84d`). `gemini-flash-lite` was removed in 1.9.1 because the Gemini app no longer offers Flash Lite.
 
 **Tests** (offline suite on Linux, one file at a time)
 - 79/79 product programs, current contract, admin static, runner self-test, release check and all five `check-*-package` scripts pass.
@@ -128,7 +128,7 @@ See [Operations Guide](docs/OPERATIONS.md#docker--linux-loopback-publishing--lin
 | **Base URL** | `http://127.0.0.1:18989/v1` *(or `http://gateway:18989/v1` inside Compose / your HTTPS proxy URL)* |
 | **MCP Endpoint** | `http://127.0.0.1:18989/mcp` *(Streamable HTTP; toggleable in Admin **Settings**; stdio bridge via `bin/gemini-gateway mcp`)* |
 | **API Key** | Client key from **API keys** *(authenticates both `/v1/*` and `/mcp`)* |
-| **Models** | `gemini-hydrogen` *(fast)*, `gemini-neon` *(flagship Pro; `gemini-argon` aliases here)*, `gemini-carbon` *(Gemini 4 Carbon; Google AI Ultra accounts only)*, `gemini-flash-lite` |
+| **Models** | `gemini-hydrogen` *(fast)*, `gemini-neon` *(flagship Pro; `gemini-argon` aliases here)*, `gemini-carbon` *(Gemini 4 Carbon; Google AI Ultra accounts only)* |
 | **Endpoints** | `GET /v1/models` · `POST /v1/chat/completions` · `POST /v1/responses` · `POST /mcp` ([full contract](docs/API_SUPPORT.md)) |
 
 ```sh
@@ -187,7 +187,6 @@ curl -fsS http://127.0.0.1:18989/v1/chat/completions \
 | **`gemini-hydrogen`** | Gemini 4 Hydrogen low-latency reasoning (~1.7–2.6× faster, lighter quota) | `FAST` (`1`) | `512,000` |
 | **`gemini-neon`** | Gemini 4 Neon flagship Pro reasoning & coding (`gemini-argon` aliases here) | `PRO` (`3`) | `512,000` |
 | **`gemini-carbon`** | Gemini 4 Carbon (Gemini app mode 8); exclusive to Google AI Ultra accounts in the Gemini app. The `512,000` value is the same advisory value as Neon (same app path) and has not been needle-tested for Carbon | `ULTRA` (`8`) | `512,000` |
-| **`gemini-flash-lite`** | High-throughput lightweight tasks | `6` | — |
 
 Empirical `GetUsageInfo` observations on Gemini AI Pro accounts (`neon_pro_policy`; not official Google SLA figures):
 

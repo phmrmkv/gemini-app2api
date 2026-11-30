@@ -15,9 +15,11 @@ const input = { model: HYDROGEN, messages: [{ role: 'user', content: 'Synthetic 
 const only = (bytes, n) => { const values = parse(bytes).filter(f => f.number === n); assert.equal(values.length, 1); return values[0]; };
 async function setup(t, options = {}) { const f = await fixture({ accountCount: 1, allowFailover: false, ...options }); t.after(f.close); return f; }
 
-test('Hydrogen=1/Neon=3/Carbon=8/Lite=6 with temporary gemini-argon alias; retired gemini-flash is rejected; defaults and numeric/effort controls stay explicit', async t => {
-  assert.deepEqual(NATIVE_MODELS, [HYDROGEN, 'gemini-neon', 'gemini-carbon', 'gemini-flash-lite']);
-  assert.deepEqual(MODEL_MODES, { [HYDROGEN]: 1, 'gemini-neon': 3, 'gemini-carbon': 8, 'gemini-flash-lite': 6 });
+test('Hydrogen=1/Neon=3/Carbon=8 with temporary gemini-argon alias; retired gemini-flash and removed gemini-flash-lite are rejected; defaults and numeric/effort controls stay explicit', async t => {
+  assert.deepEqual(NATIVE_MODELS, [HYDROGEN, 'gemini-neon', 'gemini-carbon']);
+  assert.deepEqual(MODEL_MODES, { [HYDROGEN]: 1, 'gemini-neon': 3, 'gemini-carbon': 8 });
+  assert.throws(() => normalizeChatRequest({ messages: [{ role: 'user', content: 'x' }], model: 'gemini-flash-lite' }), { code: 'UNSUPPORTED_MODEL', status: 400 });
+  assert.throws(() => normalizeChatRequest({ messages: [{ role: 'user', content: 'x' }], model: 'models/gemini-flash-lite' }), { code: 'UNSUPPORTED_MODEL', status: 400 });
   assert.equal(normalizeChatRequest(input).thinking_level, 2);
   assert.equal(normalizeChatRequest({ messages: input.messages }).model, 'gemini-neon');
   assert.equal(normalizeChatRequest({ model: 'gemini-argon', messages: input.messages }).model, 'gemini-neon');
@@ -88,7 +90,7 @@ test('all four Hydrogen HTTP formats forward FAST and preserve requested/resolve
   }
   const after = (await (await f.admin('accounts')).json()).accounts[0];
   assert.equal(after.modelStates[HYDROGEN].state, 'verified'); assert.equal(after.modelStates[HYDROGEN].mode, 1);
-  assert.equal(after.modelStates['gemini-neon'].state, 'unverified'); assert.equal(after.modelStates['gemini-flash-lite'].state, 'unverified');
+  assert.equal(after.modelStates['gemini-neon'].state, 'unverified'); assert.equal(after.modelStates['gemini-carbon'].state, 'unverified'); assert.equal(Object.hasOwn(after.modelStates, 'gemini-flash-lite'), false);
   assert.equal((await (await f.request('/ready')).json()).upstreamVerified, false); // default Neon unchanged
 });
 
@@ -202,7 +204,7 @@ test('Hydrogen rejection is model-scoped, original diagnostics and quota provena
   const r = await f.api('/v1/chat/completions', { method: 'POST', body: input }); assert.equal(r.status, 502); await r.text();
   const account = (await (await f.admin('accounts')).json()).accounts[0];
   assert.equal(account.lastError.model, HYDROGEN); assert.equal(account.modelStates[HYDROGEN].state, 'rejected');
-  assert.equal(account.modelStates['gemini-neon'].state, 'unverified'); assert.equal(account.modelStates['gemini-flash-lite'].state, 'unverified');
+  assert.equal(account.modelStates['gemini-neon'].state, 'unverified'); assert.equal(account.modelStates['gemini-carbon'].state, 'unverified');
   const persisted = modelStates(f.store.data.accounts[0]); assert.equal(persisted[HYDROGEN].state, 'rejected');
   assert.equal(safeAccountError(f.store.data.accounts[0].lastError).model, HYDROGEN);
   assert.equal(safeQuota({ source: 'official', provider: 'google-robin', status: 'ok', observedModel: HYDROGEN }).observedModel, HYDROGEN);

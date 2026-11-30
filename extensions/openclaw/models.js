@@ -9,7 +9,6 @@ export const MODEL_ALIASES = Object.freeze({
   hydrogen: 'gemini-hydrogen',
   neon: 'gemini-neon',
   carbon: 'gemini-carbon',
-  'flash-lite': 'gemini-flash-lite',
   auto: 'gemini-auto',
 });
 
