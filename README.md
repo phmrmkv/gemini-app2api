@@ -49,7 +49,7 @@ Use your eligible Google Gemini accounts in **Pi**, **OpenClaw**, **OpenCode**, 
 - Six deliberate sabotages (mode 3 instead of 8, attribution accepting anything in provider and in account state, Carbon removed from the attribution requirement, plan rule removed, attribution narrowed to "High") are each caught by the suite.
 - Not run: Playwright browser suite, Python SDK smoke, Docker smoke, live acceptance. Not tested on a real Pro or Plus account.
 
-**Commits:** [`c40200f`](https://github.com/phmrmkv/gemini-app2api/commit/c40200f) (Carbon), [`d266c5a`](https://github.com/phmrmkv/gemini-app2api/commit/d266c5a) (tests and docs), [`04fa84d`](https://github.com/phmrmkv/gemini-app2api/commit/04fa84d) (model order), [`cb91813`](https://github.com/phmrmkv/gemini-app2api/commit/cb91813) (merge onto upstream main). Branch on `v1.9.0`: [`feat/gemini-carbon`](https://github.com/phmrmkv/gemini-app2api/tree/feat/gemini-carbon).
+**Commits:** [`c40200f`](https://github.com/phmrmkv/gemini-app2api/commit/c40200f) (Carbon), [`d266c5a`](https://github.com/phmrmkv/gemini-app2api/commit/d266c5a) (tests and docs), [`04fa84d`](https://github.com/phmrmkv/gemini-app2api/commit/04fa84d) (model order), [`cb91813`](https://github.com/phmrmkv/gemini-app2api/commit/cb91813) (merge onto upstream main), [`990f5c5`](https://github.com/phmrmkv/gemini-app2api/commit/990f5c5) (1.9.1: Flash Lite removed). Everything lives on `main`.
 
 </details>
 
