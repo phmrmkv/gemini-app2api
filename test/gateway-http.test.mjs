@@ -25,13 +25,15 @@ test('background model verification checks one eligible model and skips recent r
 
   assert.equal(typeof verify, 'function');
   await verify();
-  assert.deepEqual(f.seen.map(call => call.modeCategory), [1]);
-  assert.equal(f.app.pool.snapshotAccounts()[0].modelStates['gemini-hydrogen'].state, 'verified');
-  await verify();
-  assert.deepEqual(f.seen.map(call => call.modeCategory), [1, 3]);
+  assert.deepEqual(f.seen.map(call => call.modeCategory), [3]);
   assert.equal(f.app.pool.snapshotAccounts()[0].modelStates['gemini-neon'].state, 'verified');
   await verify();
-  assert.equal(f.seen.length, 2);
+  assert.deepEqual(f.seen.map(call => call.modeCategory), [3, 1]);
+  assert.equal(f.app.pool.snapshotAccounts()[0].modelStates['gemini-hydrogen'].state, 'verified');
+  await verify();
+  assert.deepEqual(f.seen.map(call => call.modeCategory), [3, 1, 6]);
+  await verify();
+  assert.equal(f.seen.length, 3);
 });
 
 const chat = {
@@ -89,7 +91,7 @@ test("HTTP health and readiness separate, models require API key and admin cooki
   const models = await f.api("/v1/models").then((r) => r.json());
   assert.deepEqual(
     models.data.map((m) => m.id),
-    ["gemini-hydrogen", "gemini-neon", "gemini-carbon"],
+    ["gemini-neon", "gemini-carbon", "gemini-hydrogen", "gemini-flash-lite"],
   );
   // Carbon is advertised with the same advisory window as Neon (not measured for Carbon).
   assert.equal(
@@ -309,7 +311,7 @@ test("chat tool first round and role tool result second round through actual HTT
 test("Responses preserves model instructions thinking and function output", async (t) => {
   const f = await setup(t, { turns: [toolBlock, "SYNTHETIC_FINAL"] });
   const body = {
-    model: "gemini-hydrogen",
+    model: "gemini-flash-lite",
     instructions: "SYNTHETIC_SYSTEM",
     thinking_level: 4, // Non-default synchronous level; 3 is async Deep Think.
     input: "Synthetic request",
@@ -318,10 +320,10 @@ test("Responses preserves model instructions thinking and function output", asyn
   const firstRes = await f.api("/v1/responses", { method: "POST", body });
   assert.equal(firstRes.status, 200);
   const first = await firstRes.json();
-  assert.equal(first.model, "gemini-hydrogen");
+  assert.equal(first.model, "gemini-flash-lite");
   const call = first.output.find((i) => i.type === "function_call");
   assert.ok(call);
-  assert.equal(f.seen[0].modeCategory, 1);
+  assert.equal(f.seen[0].modeCategory, 6);
   assert.equal(f.seen[0].thinkingLevel, 4);
   assert.ok(f.seen[0].messages[0].content.includes("SYNTHETIC_SYSTEM"));
   const secondRes = await f.api("/v1/responses", {
@@ -489,7 +491,7 @@ test("edited/rewound history and model/tool changes use fresh full replay withou
   assert.equal(
     (
       await send({
-        model: "gemini-hydrogen",
+        model: "gemini-flash-lite",
         messages: [
           { role: "user", content: "original user" },
           { role: "assistant", content: "edited assistant" },
@@ -512,7 +514,7 @@ test("edited/rewound history and model/tool changes use fresh full replay withou
   );
   assert.match(f.seen[1].messages[0].content, /edited assistant/);
   assert.match(f.seen[1].messages[0].content, /new followup/);
-  assert.equal(f.seen[1].modeCategory, 1);
+  assert.equal(f.seen[1].modeCategory, 6);
   assert.match(f.seen[2].messages[0].content, /rewound replacement/);
   assert.doesNotMatch(
     f.seen[2].messages[0].content,

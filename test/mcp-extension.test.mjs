@@ -317,7 +317,7 @@ test('ask_gemini, gemini_search, and gemini_quota work in direct mode and free-t
 
 test('MCP ask_gemini offers gemini-carbon in the direct schema, sends native mode 8 on Ultra, and still routes Free to gemini-auto', async () => {
   const direct = MCP_TOOL_DEFINITIONS.find((x) => x.name === 'ask_gemini').inputSchema.properties.model.enum;
-  assert.deepEqual(direct, ['gemini-hydrogen', 'gemini-neon', 'gemini-carbon', 'gemini-auto']);
+  assert.deepEqual(direct, ['gemini-neon', 'gemini-carbon', 'gemini-hydrogen', 'gemini-flash-lite', 'gemini-auto']);
   // The handlers expose the same direct enum (the standalone extension is direct native HTTP/2 only).
   const handlerEnum = createMcpToolHandlers({ authManager: {} }).tools.find((x) => x.name === 'ask_gemini').inputSchema.properties.model.enum;
   assert.deepEqual(handlerEnum, direct);

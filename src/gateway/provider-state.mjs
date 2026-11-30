@@ -1,6 +1,6 @@
 import { MODEL_MODES, NATIVE_MODELS } from "../openai-contract.mjs";
 import { safeAccountError } from "./native-evidence.mjs";
-import { safeSubscription } from "./subscription.mjs";
+import { safeSubscription, isCarbonExcludedTier } from "./subscription.mjs";
 export { NATIVE_MODELS as ACCOUNT_MODELS };
 export const hasHydrogenAttribution = (value) =>
   typeof value === "string" && /\bhydrogen\b/i.test(value);
@@ -17,15 +17,13 @@ export function isConfirmedFreeSubscription(account) {
     sub.tier === "free"
   );
 }
-// The Gemini app offers Carbon only on Google AI Ultra; confirmed Free, Plus and Pro stay out of its routing.
-const CARBON_EXCLUDED_TIERS = new Set(["free", "plus", "pro"]);
 export function isConfirmedCarbonExcludedSubscription(account) {
   const sub = safeSubscription(account?.subscription);
   return (
     sub.source === "official" &&
     sub.rpc === "GetUserStatus" &&
     sub.status === "ok" &&
-    CARBON_EXCLUDED_TIERS.has(sub.tier)
+    isCarbonExcludedTier(sub.tier)
   );
 }
 // Plan-gated models: routed only after a verified turn newer than the confirmed plan snapshot.

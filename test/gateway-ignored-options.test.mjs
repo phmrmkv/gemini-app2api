@@ -100,7 +100,7 @@ test('real-world OpenAI ecosystem clients (OpenClaw, Cursor/Cline, LiteLLM/LangC
     method: 'POST',
     headers,
     body: JSON.stringify({
-      model: 'gemini-hydrogen',
+      model: 'gemini-flash-lite',
       metadata: { trace_id: 'trace-123', retries: 0 },
       logit_bias: { '1234': -5 },
       verbosity: 'medium',

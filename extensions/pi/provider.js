@@ -4,7 +4,7 @@ import { MODEL_SPECS } from '../../src/openai-contract.mjs';
 import { fetchGoogleUsageInfo as defaultFetchGoogleUsageInfo } from '../../src/gateway/quota-transport.mjs';
 import { fetchGoogleSubscription as defaultFetchGoogleSubscription } from '../../src/gateway/subscription-transport.mjs';
 import { decodeUsageInfo as defaultDecodeUsageInfo } from '../../src/gateway/quota.mjs';
-import { decodeSubscription as defaultDecodeSubscription } from '../../src/gateway/subscription.mjs';
+import { decodeSubscription as defaultDecodeSubscription, isCarbonExcludedTier } from '../../src/gateway/subscription.mjs';
 
 const BASE_URL = 'https://robinfrontend-pa.googleapis.com';
 const PROVIDER_ID = 'gemini-app';
@@ -18,16 +18,13 @@ export const SUBSCRIPTION_LABELS = Object.freeze({
   ultra_neon: 'Ultra/Neon',
 });
 
-// The Gemini app offers Carbon only on Google AI Ultra: Free, Plus and Pro accounts (tier read from GetUserStatus) never list it.
-const CARBON_EXCLUDED_TIERS = new Set(['free', 'plus', 'pro']);
-
 export function filterGeminiModels(models, credential) {
   if (!Array.isArray(models)) return [];
   const tier = credential?.type === 'oauth' ? credential.subscriptionTier : undefined;
   if (tier === 'free') {
     return models.filter((m) => m.provider !== PROVIDER_ID || m.id === 'gemini-auto');
   }
-  if (CARBON_EXCLUDED_TIERS.has(tier)) {
+  if (isCarbonExcludedTier(tier)) {
     return models.filter((m) => m.provider !== PROVIDER_ID || m.id !== 'gemini-carbon');
   }
   return models;

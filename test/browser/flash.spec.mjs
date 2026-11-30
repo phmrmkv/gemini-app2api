@@ -14,7 +14,7 @@ test('Hydrogen is advertised, independently unverified, and selectable without h
     await page.keyboard.press('Escape');
     await expect(page.locator('#account-drawer')).toBeHidden();
     await page.evaluate(() => { location.hash = 'models'; });
-    await expect(page.locator('#client-model option')).toHaveText(['gemini-hydrogen', 'gemini-neon', 'gemini-carbon']);
+    await expect(page.locator('#client-model option')).toHaveText(['gemini-neon', 'gemini-carbon', 'gemini-hydrogen', 'gemini-flash-lite']);
     await page.locator('#client-model').selectOption('gemini-hydrogen');
     await expect(page.locator('#client-snippet')).toContainText('"gemini-hydrogen"');
     expect(f.seen).toHaveLength(0);
@@ -27,6 +27,7 @@ test('Hydrogen is advertised, independently unverified, and selectable without h
     await expect(state).toHaveAttribute('data-provider-state', 'verified');
     await expect(page.locator('#account-drawer [data-provider-model="gemini-neon"]')).toHaveAttribute('data-provider-state', 'unverified');
     await expect(page.locator('#account-drawer [data-provider-model="gemini-carbon"]')).toHaveAttribute('data-provider-state', 'unverified');
+    await expect(page.locator('#account-drawer [data-provider-model="gemini-flash-lite"]')).toHaveAttribute('data-provider-state', 'unverified');
     await page.keyboard.press('Escape');
     expect(quotaRequests).toBe(0); expect(errors).toEqual([]);
   } finally { await f.close(); }

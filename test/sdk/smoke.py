@@ -8,7 +8,7 @@ tool = {'type': 'function', 'function': {'name': 'fixture_lookup', 'parameters':
 messages = [{'role': 'user', 'name': 'sdk_caller', 'content': 'Synthetic request'}]
 common_chat = {'user': 'sdk-user-1', 'metadata': {'client': 'python-sdk', 'note': '中文' * 100}, 'stop': ['END'], 'n': 1, 'service_tier': 'auto'}
 common_resp = {'user': 'sdk-user-1', 'metadata': {'client': 'python-sdk', 'note': '中文' * 100}, 'service_tier': 'auto', 'truncation': 'auto'}
-assert next((m.id for m in client.models.list().data if m.id == 'gemini-neon'), None) == 'gemini-neon'
+assert client.models.list().data[0].id == 'gemini-neon'
 first = client.chat.completions.create(model='gemini-neon', messages=messages, tools=[tool], **common_chat)
 call = first.choices[0].message.tool_calls[0]
 assert call.function.name == 'fixture_lookup'

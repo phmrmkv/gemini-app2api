@@ -1,4 +1,6 @@
 import { MODEL_SPECS, canonicalModel } from '../../src/openai-contract.mjs';
+import { isCarbonExcludedTier } from '../../src/gateway/subscription.mjs';
+export { isCarbonExcludedTier };
 
 export const PROVIDER_ID = 'gemini-app';
 export const PROVIDER_NAME = 'Gemini App (Direct HTTP/2)';
@@ -102,13 +104,6 @@ export function buildOpenCodeV2Models({ providerID = PROVIDER_ID } = {}) {
       output: spec.maxTokens,
     },
   }));
-}
-
-// The Gemini app offers Carbon only on Google AI Ultra: Free, Plus and Pro accounts (tier read from GetUserStatus) never list it.
-const CARBON_EXCLUDED_TIERS = new Set(['free', 'plus', 'pro']);
-
-export function isCarbonExcludedTier(subscriptionTier) {
-  return CARBON_EXCLUDED_TIERS.has(subscriptionTier);
 }
 
 export function filterOpenCodeModels(models, subscriptionTier) {

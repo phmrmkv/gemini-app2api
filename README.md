@@ -24,34 +24,7 @@ Use your eligible Google Gemini accounts in **Pi**, **OpenClaw**, **OpenCode**, 
 </div>
 
 > [!NOTE]
-> **About this fork (phmrmkv/gemini-app2api).** This fork adds **Gemini 4 Carbon** (`gemini-carbon`, native mode `8`) on top of the upstream project and lists the models as `gemini-hydrogen`, `gemini-neon`, `gemini-carbon`. Everything else is upstream [ShawTim/gemini-app2api](https://github.com/ShawTim/gemini-app2api). Proposed upstream in [ShawTim/gemini-app2api#13](https://github.com/ShawTim/gemini-app2api/issues/13) (external pull requests are closed there).
-
-<details>
-<summary><strong>What this fork changes, and how it was verified</strong></summary>
-
-**Why.** Google AI Ultra accounts now get Gemini 4 Carbon in the Gemini app, and upstream rejects it (`400 UNSUPPORTED_MODEL`).
-
-**Live evidence** (Google AI Ultra account, 2026-11-29, no account data included)
-- `GetUserStatus` mode configuration (field 17) lists four allowed modes: Auto, `4 Hydrogen` (category 1), `4 Neon` (category 3) and `4 Carbon` (category **8**, described as "Code & complex work").
-- A real turn with request field `47 = 8` resolved field `41 = 8`, with no fallback (11) or downgrade reason (31). Attribution (field 30): `Used 4 Carbon High model` (thinking 2), `Used 4 Carbon Medium model` (thinking 4), `Used 4 Carbon model` (thinking 0 and 1; requesting 0 comes back as 1).
-- Mode 8, previously retired with Argon, now serves Carbon. Per the [Gemini app help page](https://support.google.com/gemini/answer/18648722), Carbon is listed only on the Google AI Ultra plan.
-
-**Changes**
-- `src/openai-contract.mjs`: `gemini-carbon` in `NATIVE_MODELS`, `MODEL_MODES` (8) and `MODEL_SPECS`. The default model stays `gemini-neon` (chosen by id); `gemini-argon` still aliases to `gemini-neon`; `/ready`, `native_search` and the native diagnostic stay Neon-only.
-- Verification: a `gemini-carbon` turn is accepted only with resolved mode 8 **and** attribution matching `/\bcarbon\b/i`. Cross-model evidence is rejected as `MODEL_DOWNGRADE_REJECTED`, in both directions.
-- Plan routing: accounts with a confirmed Free, Plus or Pro subscription are kept out of `gemini-carbon` routing, with the same semantics as the upstream Free-account Neon rule.
-- `MODEL_SPECS` for Carbon mirrors Neon (`512000` advisory context). **Not needle-tested for Carbon.**
-- Admin console, the five extensions, docs and the CHANGELOG `1.9.1` entry updated. Gateway package version is `1.9.1`; extension versions are unchanged.
-- Model order changed to hydrogen, neon, carbon (separate commit `04fa84d`). `gemini-flash-lite` was removed in 1.9.1 because the Gemini app no longer offers Flash Lite.
-
-**Tests** (offline suite on Linux, one file at a time)
-- 79/79 product programs, current contract, admin static, runner self-test, release check and all five `check-*-package` scripts pass.
-- Six deliberate sabotages (mode 3 instead of 8, attribution accepting anything in provider and in account state, Carbon removed from the attribution requirement, plan rule removed, attribution narrowed to "High") are each caught by the suite.
-- Not run: Playwright browser suite, Python SDK smoke, Docker smoke, live acceptance. Not tested on a real Pro or Plus account.
-
-**Commits:** [`c40200f`](https://github.com/phmrmkv/gemini-app2api/commit/c40200f) (Carbon), [`d266c5a`](https://github.com/phmrmkv/gemini-app2api/commit/d266c5a) (tests and docs), [`04fa84d`](https://github.com/phmrmkv/gemini-app2api/commit/04fa84d) (model order), [`cb91813`](https://github.com/phmrmkv/gemini-app2api/commit/cb91813) (merge onto upstream main), [`990f5c5`](https://github.com/phmrmkv/gemini-app2api/commit/990f5c5) (1.9.1: Flash Lite removed). Everything lives on `main`.
-
-</details>
+> This fork includes the upstream Gemini 4 Carbon support plus account verification badges that update without reloading and optional background model checks. See the [changelog](CHANGELOG.md).
 
 > [!IMPORTANT]
 > **Unofficial interoperability research project.** Not affiliated with or endorsed by Google. Sign in personally with your own eligible Google accounts—no credentials, tokens, or Google binaries are distributed. Read [DISCLAIMER.md](DISCLAIMER.md).
@@ -128,7 +101,7 @@ See [Operations Guide](docs/OPERATIONS.md#docker--linux-loopback-publishing--lin
 | **Base URL** | `http://127.0.0.1:18989/v1` *(or `http://gateway:18989/v1` inside Compose / your HTTPS proxy URL)* |
 | **MCP Endpoint** | `http://127.0.0.1:18989/mcp` *(Streamable HTTP; toggleable in Admin **Settings**; stdio bridge via `bin/gemini-gateway mcp`)* |
 | **API Key** | Client key from **API keys** *(authenticates both `/v1/*` and `/mcp`)* |
-| **Models** | `gemini-hydrogen` *(fast)*, `gemini-neon` *(flagship Pro; `gemini-argon` aliases here)*, `gemini-carbon` *(Gemini 4 Carbon; Google AI Ultra accounts only)* |
+| **Models** | `gemini-neon` *(flagship Pro; `gemini-argon` aliases here)*, `gemini-carbon` *(Gemini 4 Carbon; Google AI Ultra accounts only)*, `gemini-hydrogen` *(fast)*, `gemini-flash-lite` |
 | **Endpoints** | `GET /v1/models` · `POST /v1/chat/completions` · `POST /v1/responses` · `POST /mcp` ([full contract](docs/API_SUPPORT.md)) |
 
 ```sh
@@ -172,7 +145,7 @@ curl -fsS http://127.0.0.1:18989/v1/chat/completions \
   wire_api = "responses"
   ```
 - **Cline / Roo Code:** API Provider `OpenAI Compatible`, Base URL `http://127.0.0.1:18989/v1`, Model `gemini-hydrogen` or `gemini-neon`.
-- **Cursor:** Settings → Models → add `gemini-hydrogen` / `gemini-neon` → Override OpenAI Base URL (HTTPS tunnel required if Cursor's cloud relay is active).
+- **Cursor:** Settings → Models → add `gemini-neon` / `gemini-hydrogen` → Override OpenAI Base URL (HTTPS tunnel required if Cursor's cloud relay is active).
 - **Cherry Studio / Open WebUI / SDKs:** OpenAI provider with `http://127.0.0.1:18989/v1`; see [`examples/client.mjs`](examples/client.mjs) and [`examples/client.py`](examples/client.py).
 
 </details>
@@ -184,9 +157,10 @@ curl -fsS http://127.0.0.1:18989/v1/chat/completions \
 
 | Model | Role | Native Mode | Advisory `context_window` |
 |---|---|---:|---|
-| **`gemini-hydrogen`** | Gemini 4 Hydrogen low-latency reasoning (~1.7–2.6× faster, lighter quota) | `FAST` (`1`) | `512,000` |
 | **`gemini-neon`** | Gemini 4 Neon flagship Pro reasoning & coding (`gemini-argon` aliases here) | `PRO` (`3`) | `512,000` |
 | **`gemini-carbon`** | Gemini 4 Carbon (Gemini app mode 8); exclusive to Google AI Ultra accounts in the Gemini app. The `512,000` value is the same advisory value as Neon (same app path) and has not been needle-tested for Carbon | `ULTRA` (`8`) | `512,000` |
+| **`gemini-hydrogen`** | Gemini 4 Hydrogen low-latency reasoning (~1.7–2.6× faster, lighter quota) | `FAST` (`1`) | `512,000` |
+| **`gemini-flash-lite`** | High-throughput lightweight tasks | `6` | — |
 
 Empirical `GetUsageInfo` observations on Gemini AI Pro accounts (`neon_pro_policy`; not official Google SLA figures):
 
