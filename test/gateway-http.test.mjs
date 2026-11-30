@@ -12,6 +12,28 @@ import {
 const PACKAGE_VERSION = JSON.parse(
   fs.readFileSync(new URL("../package.json", import.meta.url), "utf8"),
 ).version;
+test('background model verification checks one eligible model and skips recent results', async t => {
+  let verify;
+  const setInterval = globalThis.setInterval;
+  const timer = t.mock.method(globalThis, 'setInterval', (callback, delay, ...args) => {
+    if (delay === 15 * 60_000) verify = callback;
+    return setInterval(callback, delay, ...args);
+  });
+  const f = await fixture({ accountCount: 1, autoVerifyModels: true });
+  t.after(f.close);
+  timer.mock.restore();
+
+  assert.equal(typeof verify, 'function');
+  await verify();
+  assert.deepEqual(f.seen.map(call => call.modeCategory), [1]);
+  assert.equal(f.app.pool.snapshotAccounts()[0].modelStates['gemini-hydrogen'].state, 'verified');
+  await verify();
+  assert.deepEqual(f.seen.map(call => call.modeCategory), [1, 3]);
+  assert.equal(f.app.pool.snapshotAccounts()[0].modelStates['gemini-neon'].state, 'verified');
+  await verify();
+  assert.equal(f.seen.length, 2);
+});
+
 const chat = {
   model: "gemini-argon",
   messages: [{ role: "user", content: "Synthetic request" }],

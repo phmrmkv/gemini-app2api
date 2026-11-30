@@ -104,6 +104,7 @@ try {
     allowQuotaFailover: quotaFailover === "1",
     allowEmptyResponseFailover: emptyFailover === "1",
     allowAutomaticRecovery: automaticRecovery === '1',
+    autoVerifyModels: process.env.GATEWAY_AUTO_VERIFY_MODELS === '1' && process.env.GATEWAY_LIVE_VALIDATION !== '1',
     routingAccountIds,
     probeHosts,
     callbackPort,

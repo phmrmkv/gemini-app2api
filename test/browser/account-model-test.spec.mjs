@@ -25,6 +25,7 @@ test('compact account model buttons send once to the selected account, show OK/F
     await row('gemini-hydrogen').locator('[data-action="test-model"]').click();
     await expect(row('gemini-hydrogen').locator('[data-model-test-result]')).toHaveText('OK');
     await expect(row('gemini-hydrogen').locator('[data-model-test-result]')).toHaveClass(/\bok\b/);
+    await expect(row('gemini-hydrogen')).toHaveAttribute('data-provider-state', 'verified');
     await expect(page.locator('#action-dialog')).not.toBeVisible();
     expect(f.seen).toHaveLength(1); expect(f.seen[0].modeCategory).toBe(1);
     expect(tokens).toEqual(['acc-0']); expect(f.store.data.accounts[0].enabled).toBe(false);

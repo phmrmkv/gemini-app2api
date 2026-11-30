@@ -313,6 +313,7 @@ export function createGateway({
   callbackHost = "127.0.0.1",
   keepaliveHeadersDelayMs = 45000,
   maxInFlightBodyBytes = null,
+  autoVerifyModels = false,
 } = {}) {
   if (!store) throw new TypeError("store required");
   const normalizedProbeHosts = parseProbeHosts(probeHosts);
@@ -357,6 +358,58 @@ export function createGateway({
     routingAccountIds,
     onFailover: () => auditEvent("request.failover"),
   });
+  const verificationIntervalMs = 15 * 60_000;
+  const verificationMaxAgeMs = 24 * 60 * 60_000;
+  const verificationAttempts = new Map();
+  let verificationTimer, verificationRun, verificationController;
+  async function verifyIdleModel() {
+    if (closing || active || verificationRun) return;
+    const now = Date.now();
+    const candidates = [];
+    const currentKeys = new Set();
+    for (const account of pool.snapshotAccounts()) {
+      for (const [model, state] of Object.entries(account.modelStates)) {
+        const key = JSON.stringify([account.id, model]);
+        currentKeys.add(key);
+        if (account.inFlight || !account.routingEligibilityByModel[model]) continue;
+        if (model === 'gemini-carbon' && !['ultra', 'ultra_neon'].includes(account.subscription?.tier) && state.state !== 'verified') continue;
+        const quotaExhausted = account.quota?.usageRows?.some(row =>
+          row.percentMeaning === 'used' && row.providerPercent >= 100 &&
+          (!row.providerTimestamp || Date.parse(row.providerTimestamp) > now));
+        if (quotaExhausted) continue;
+        const lastAttempt = verificationAttempts.get(key) ?? 0;
+        if (now - lastAttempt < verificationMaxAgeMs ||
+            (state.checkedAt && now - state.checkedAt < verificationMaxAgeMs)) continue;
+        candidates.push({ id: account.id, model, key, lastChecked: state.checkedAt ?? 0 });
+      }
+    }
+    for (const key of verificationAttempts.keys()) {
+      if (!currentKeys.has(key)) verificationAttempts.delete(key);
+    }
+    candidates.sort((a, b) => a.lastChecked - b.lastChecked);
+    const candidate = candidates[0];
+    if (!candidate) return;
+
+    const { id, model, key } = candidate;
+    verificationAttempts.set(key, now);
+    verificationController = new AbortController();
+    const body = protocol.normalizeChatRequest({
+      model, messages: [{ role: 'user', content: 'Reply with OK.' }], thinking_level: 1,
+    });
+    verificationRun = pool.runTest(id, { model, signal: verificationController.signal },
+      (accountId, context) => provider.runTurn(accountId, body, undefined, {
+        ...context, timeoutMs: Math.min(store.settings().timeoutMs, 60_000),
+        preNormalized: true, outputMode: 'buffered',
+      })).then(({ result }) => {
+        if (!closing) accounts.recordProviderSuccess(id, model, result);
+      }).catch(() => {
+        // A background failure must not overwrite previous verification or interrupt user traffic.
+      }).finally(() => {
+        verificationRun = null;
+        verificationController = null;
+      });
+    await verificationRun;
+  }
   const quotaRefreshJobs = new QuotaRefreshJobs(accounts, {
     onComplete: job => auditEvent('quota.batch.' + job.status, job.id),
   });
@@ -802,6 +855,7 @@ export function createGateway({
           quotaFailoverEnabled: pool.allowQuotaFailover,
           emptyResponseFailoverEnabled: pool.allowEmptyResponseFailover,
           automaticRecoveryEnabled: pool.allowAutomaticRecovery,
+          autoVerifyModelsEnabled: Boolean(verificationTimer),
         });
       if (req.method === "GET" && p === "/ready")
         return json(
@@ -1386,10 +1440,17 @@ export function createGateway({
         const addr = server.address();
         origin = `http://${host.includes(":") ? "[" + host + "]" : host === "0.0.0.0" ? "127.0.0.1" : host}:${addr.port}`;
       }
+      if (autoVerifyModels) {
+        verificationTimer = setInterval(() => verifyIdleModel().catch(() => {}), verificationIntervalMs);
+        verificationTimer.unref();
+      }
       return origin;
     },
     async close() {
       closing = true;
+      clearInterval(verificationTimer);
+      verificationController?.abort();
+      await verificationRun;
       for (const c of controllers) c.abort(fault('SERVER_SHUTDOWN', 503));
       resumption.close();
       await quotaRefreshJobs.close();

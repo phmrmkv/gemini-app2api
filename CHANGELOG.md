@@ -2,6 +2,11 @@
 
 Release notes for Gemini App2API.
 
+## Unreleased
+
+- Refresh account verification badges after a model test completes.
+- Add opt-in background model verification with `GATEWAY_AUTO_VERIFY_MODELS=1`. The gateway checks for stale or missing verification every 15 minutes and sends at most one short test per round. Recent verified responses suppress probes for 24 hours.
+
 ## 1.9.1 — 2026-11-29
 
 ### Removed `gemini-flash-lite`

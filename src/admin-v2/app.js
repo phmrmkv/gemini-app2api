@@ -536,7 +536,28 @@ function scheduleRefresh() { clearInterval(S.timer); S.timer = S.authenticated ?
 function canAutoRefresh() {
   return S.auto && S.authenticated && S.accounts !== null && !document.hidden && !S.bulkBusy && !S.loading && !S.actionBusy && !S.settingsBusy && !settingsDirty() && !$('action-dialog').open && !S.testBusy && ![...modelTests.values()].some(r => r.status === 'busy') && !quotaPending.size && !subscriptionPending.size && !document.activeElement?.matches('textarea,input:not([type="checkbox"]):not([type="radio"]),select:not(#account-status):not(#account-test-model)');
 }
-function maybeAutoRefresh() { if (canAutoRefresh() && Date.now() >= S.nextAuto) void startBulkRefresh('auto'); }
+let accountRefreshPending = false;
+async function maybeAutoRefresh() {
+  if (!canAutoRefresh() || accountRefreshPending) return;
+  if (Date.now() >= S.nextAuto) {
+    void startBulkRefresh('auto');
+    return;
+  }
+  if (DEMO || S.route !== 'accounts') return;
+  const epoch = S.epoch;
+  accountRefreshPending = true;
+  try {
+    const snapshot = await api('/accounts');
+    if (epoch === S.epoch && S.route === 'accounts' && canAutoRefresh() && Array.isArray(snapshot.accounts)) {
+      S.accounts = snapshot.accounts;
+      updateContent();
+    }
+  } catch {
+    // Keep the current snapshot and retry on the next scheduled refresh.
+  } finally {
+    accountRefreshPending = false;
+  }
+}
 document.addEventListener('visibilitychange', () => { if (!document.hidden) maybeAutoRefresh(); });
 function bulkStatusText() {
   const j = S.bulkJob;
@@ -1050,7 +1071,18 @@ async function testAccountModel(a, model) {
     const result = DEMO ? { model, choices: [{ message: { content: 'Synthetic OK' } }] } : await api(`/accounts/${encodeURIComponent(a.id)}/test`, { method: 'POST', data: { model } });
     if (result.model !== model || typeof result.choices?.[0]?.message?.content !== 'string' || !result.choices[0].message.content.trim()) throw { code: 'INVALID_RESPONSE' };
     if (epoch !== S.epoch || !S.authenticated) return;
-    modelTests.set(key, { status: 'ok', at: Date.now() });
+    if (!DEMO) {
+      try {
+        const snapshot = await api('/accounts');
+        if (epoch !== S.epoch || !S.authenticated) return;
+        if (!Array.isArray(snapshot.accounts)) throw { code: 'INVALID_RESPONSE' };
+        S.accounts = snapshot.accounts;
+      } catch (error) {
+        if (epoch !== S.epoch || !S.authenticated) return;
+        modelTests.set(key, { status: 'fail', at: Date.now(), error: 'ACCOUNT_STATUS_REFRESH_FAILED' });
+      }
+    }
+    if (modelTests.get(key)?.status === 'busy') modelTests.set(key, { status: 'ok', at: Date.now() });
   } catch (error) { if (epoch !== S.epoch || !S.authenticated) return; modelTests.set(key, { status: 'fail', at: Date.now(), error: /^[A-Z0-9_]{1,64}$/.test(error?.code || '') ? error.code : 'REQUEST_FAILED' }); }
   updateContent();
   if (returnFocus && epoch === S.epoch && S.authenticated && S.route === 'accounts' && !$('action-dialog')?.open && (!document.activeElement || document.activeElement === document.body || (inDrawer && document.activeElement === $('account-drawer')) || (document.activeElement?.dataset?.action === 'test-model' && document.activeElement?.dataset?.id === a.id && document.activeElement?.dataset?.model === model))) {
