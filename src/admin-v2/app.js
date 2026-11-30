@@ -91,12 +91,12 @@ const failoverReasons = {
   other: ['Upstream failure', '上游錯誤', '上游错误'],
   account_unavailable: ['Account unavailable', '帳戶未能使用', '账户不可用'],
   requested_model_changed: ['Requested model changed', '請求模型已變更', '请求模型已变更'],
-  empty_response: ['Empty response recovered', '空白回應後重試', '空响应后已恢复'],
-  short_output: ['Replaced a too-short fragment', '取代過短輸出後重試', '已替换过短片段'],
-  transport: ['Transport interruption recovered', '傳輸中斷後重試', '传输中断后已恢复'],
-  provider_soft_error: ['Provider soft-error recovered', '供應商軟錯誤後重試', '供应商软错误后已恢复'],
-  tool_protocol: ['Tool format recovered', '工具格式錯誤後重試', '工具格式错误后已恢复'],
-  incomplete_response: ['Incomplete response recovered', '不完整回應後重試', '不完整响应后已恢复'],
+  empty_response: ['Empty response', '空白回應', '空白响应'],
+  short_output: ['Output too short', '輸出過短', '输出过短'],
+  transport: ['Transport interruption', '傳輸中斷', '传输中断'],
+  provider_soft_error: ['Provider error response', '供應商錯誤回應', '供应商错误响应'],
+  tool_protocol: ['Tool format error', '工具格式錯誤', '工具格式错误'],
+  incomplete_response: ['Incomplete response', '不完整回應', '不完整响应'],
 };
 const I18N = {
   en: Object.fromEntries([...Object.entries(words), ...Object.entries(failoverReasons)].map(([k, [en]]) => [k, en])),
@@ -320,17 +320,20 @@ function brand(showVersion = false) { const v = showVersion ? versionTag() : '';
 function renderLogin() {
   if (S.checkingSession) { $('app').replaceChildren(el('main', { id: 'main', class: 'login-area', 'aria-busy': 'true' }, el('p', { role: 'status' }, L('Opening workspace…', '正在開啟工作區…')))); return; }
   const password = el('input', { id: 'admin-password', type: 'password', name: 'password', required: true, autocomplete: 'current-password', maxlength: '1024', disabled: S.checkingSession });
+  const remember = el('input', { id: 'admin-remember', type: 'checkbox', name: 'remember' });
   const error = notice(S.loginError, 'rose', { id: 'login-error', role: 'alert', hidden: !S.loginError });
   const submit = el('button', { type: 'submit', class: 'primary', id: 'login-submit', disabled: S.checkingSession }, S.checkingSession ? L('Checking session…', '正在檢查登入階段…') : L('Sign in to workspace', '登入工作區'), icon('arrow'));
   const form = el('form', { id: 'login-form', onSubmit: async event => {
-    event.preventDefault(); if (submit.disabled) return; submit.disabled = true; password.readOnly = true; submit.textContent = t('loading'); error.hidden = true;
+    event.preventDefault(); if (submit.disabled) return; submit.disabled = true; password.readOnly = true; remember.disabled = true; submit.textContent = t('loading'); error.hidden = true;
     try {
-      const result = await api('/login', { method: 'POST', data: { password: password.value } });
+      const result = await api('/login', { method: 'POST', data: { password: password.value, remember: remember.checked } });
       if (!result.csrf) throw { code: 'INVALID_RESPONSE' };
       password.value = ''; S.csrf = result.csrf; S.authRequired = result.authRequired !== false; S.authenticated = true; S.loginError = ''; applyRouteFromHash(); render(); await refresh();
     } catch (err) { S.loginError = safeError(err); error.textContent = S.loginError; error.hidden = false; password.focus(); }
-    finally { submit.disabled = false; password.readOnly = false; submit.replaceChildren(L('Sign in to workspace', '登入工作區'), icon('arrow')); }
-  } }, el('label', { for: 'admin-password' }, L('Admin password', '管理員密碼'), password), submit);
+    finally { submit.disabled = false; password.readOnly = false; remember.disabled = false; submit.replaceChildren(L('Sign in to workspace', '登入工作區'), icon('arrow')); }
+  } }, el('label', { for: 'admin-password' }, L('Admin password', '管理員密碼'), password),
+    el('label', { class: 'check-label', for: 'admin-remember' }, remember, L('Keep me signed in for 30 days', '保持登入 30 天')),
+    submit);
   const demoUrl = new URL(location.href); demoUrl.searchParams.set('demo', '1'); demoUrl.hash = 'accounts';
   $('app').replaceChildren(el('div', { class: 'login-shell' },
     el('aside', { class: 'login-story' }, brand(), el('div', {}, el('div', { class: 'eyebrow' }, L('YOUR GATEWAY. YOUR CONTROL.', '你的閘道，由你掌控。')),
@@ -1270,16 +1273,17 @@ function bottomDeck() {
         el('div', {}, el('h2', {}, L('Recent Traffic & Failovers', '近期流量與故障轉移')), el('p', {}, L('Metadata only · Zero prompt logging', '僅記錄中繼資料 · 零提示詞日誌'))),
         el('div', { class: 'actions' }, btn([icon('download'), L('Export JSON', '匯出 JSON')], () => exportRequests(), { class: 'compact' }), link('requests', L('All requests →', '全部請求 →'), { class: 'button compact quiet' }))),
       latestFailover && el('div', { class: 'failover-banner' },
-        el('span', {}, el('strong', {}, L('Auto-failover recorded: ', '已記錄自動故障轉移：')), mono(latestFailover.sessionId), ' ', mono(`${accountName(latestFailover.from)} → ${accountName(latestFailover.to)}`), ` (${reasonLabel(latestFailover.reason)})`),
+        el('span', {}, el('strong', {}, L('Account switched', '已切換帳戶')), ' · ', mono(`${accountName(latestFailover.from)} → ${accountName(latestFailover.to)}`), ` (${reasonLabel(latestFailover.reason)})`),
         mono(relativeTime(latestFailover.at))),
       recent.length ? el('div', { class: 'feed-list' }, recent.map(r => {
-        const code = Number(r.status);
-        const tone = code >= 200 && code < 300 ? 'ok' : code === 429 ? 'warn' : code >= 400 ? 'err' : '';
+        const { label, tone } = requestOutcome(r);
+        const detail = r.upstreamCode || (!label ? r.errorCode || r.path : '');
         return el('div', { class: 'feed-row' },
           el('div', { class: 'feed-left' },
-            el('span', { class: `status-code ${tone}` }, r.status ?? '—'),
+            el('span', { class: `status-code ${({ teal: 'ok', amber: 'warn', rose: 'err' })[tone] || ''}` }, r.status ?? '—'),
             mono(r.model || '—'),
-            el('span', { class: 'mono subtle' }, r.errorCode || r.path || '—'),
+            label && el('span', {}, label),
+            detail && el('span', { class: 'mono subtle' }, detail),
             badge(accountName(r.accountId))),
           el('div', { class: 'feed-right' },
             el('span', { class: 'mono number muted' }, duration(r.durationMs)),
@@ -1576,14 +1580,30 @@ function requestMetadata(r) {
       else result[key] = /https?:|@|Bearer\s|sk-|gsk_/i.test(value) ? '[redacted]' : value.slice(0, 160);
     }
   }
+  if (r.errorCode === 'GENERATION_FAILED' && typeof r.upstreamCode === 'string' && /^[A-Z0-9_]{1,80}$/.test(r.upstreamCode)) result.upstreamCode = r.upstreamCode;
+  if (r.cancellationSource === 'client_disconnect') result.cancellationSource = r.cancellationSource;
+  if (Number.isSafeInteger(r.providerAttempts) && r.providerAttempts >= 0) result.providerAttempts = r.providerAttempts;
   return result;
+}
+function requestOutcome(r) {
+  const status = Number(r.status);
+  if (status === 499 && r.cancellationSource === 'client_disconnect') return { label: L('Client disconnected', '客戶端已中斷連線'), tone: '' };
+  if (r.errorCode === 'GENERATION_FAILED') return { label: L('Generation failed', '生成失敗'), tone: 'rose' };
+  return { label: '', tone: status >= 200 && status < 400 ? 'teal' : status === 429 ? 'amber' : status >= 400 ? 'rose' : '' };
 }
 function filteredRequests() {
   const f = S.filters;
   return (S.overview?.requests || []).map(requestMetadata).filter(r => (!f.query || `${r.id} ${r.path} ${r.model} ${r.accountId} ${r.errorCode || ''}`.toLowerCase().includes(f.query.toLowerCase())) && (!f.status || (f.status === 'errors' ? Number(r.status) >= 400 : Number(r.status) >= 200 && Number(r.status) < 400)) && (!f.model || r.model === f.model) && (!f.account || r.accountId === f.account));
 }
 function requestsTable(requests) {
-  return table([L('Request / time', '請求／時間'), t('model'), t('account'), t('status'), t('latency'), L('Details', '詳細資料')], requests.map(raw => { const r = requestMetadata(raw); return [el('div', {}, mono(r.id), el('span', { class: 'subline' }, date(r.at, true))), el('div', {}, mono(r.model), el('span', { class: 'subline mono' }, r.path)), accountName(r.accountId), el('div', {}, badge(r.status ?? '—', Number(r.status) >= 400 ? 'rose' : Number(r.status) >= 200 && Number(r.status) < 400 ? 'teal' : ''), r.errorCode && el('span', { class: 'subline mono request-error-code' }, r.errorCode)), mono(duration(r.durationMs)), btn(L('Inspect', '檢視'), () => inspectRequest(r), { class: 'compact quiet', 'data-request-id': r.id })]; }), L('Request metadata', '請求中繼資料'));
+  return table([L('Request / time', '請求／時間'), t('model'), t('account'), t('status'), t('latency'), L('Details', '詳細資料')], requests.map(raw => {
+    const r = requestMetadata(raw), { label, tone } = requestOutcome(r);
+    return [el('div', {}, mono(r.id), el('span', { class: 'subline' }, date(r.at, true))),
+      el('div', {}, mono(r.model), el('span', { class: 'subline mono' }, r.path)), accountName(r.accountId),
+      el('div', {}, badge(r.status ?? '—', tone), label && el('span', { class: 'subline' }, label),
+        r.errorCode && el('span', { class: 'subline mono request-error-code' }, r.upstreamCode || r.errorCode)),
+      mono(duration(r.durationMs)), btn(L('Inspect', '檢視'), () => inspectRequest(r), { class: 'compact quiet', 'data-request-id': r.id })];
+  }), L('Request metadata', '請求中繼資料'));
 }
 function requestsPage() {
   const f = S.filters, o = S.overview;
@@ -1614,7 +1634,9 @@ function requestRecovery(r) {
   const account = (S.accounts || []).find(a => a.id === r.accountId);
   let message = L('No verified recovery guidance for this code. Inspect the sanitized diagnostics without assuming a provider cause.', '此錯誤碼未有已驗證的恢復指引。請檢查已清理診斷，不應推斷供應商原因。');
   let label = L('Open diagnostics', '開啟診斷'), route = 'settings', params = { diagnostics: '1' };
-  if (r.errorCode === 'NATIVE_PRECONDITION_REQUIRED') { message = L('The upstream rejected this request. This observation does not block later requests locally; no retry allowance is required. Only a later complete validated response verifies access.', '上游拒絕咗此請求。呢個紀錄唔會喺本機封鎖之後嘅請求，亦唔需要重試名額；只有之後完整驗證嘅回應先能驗證存取。'); if (account) { route = 'accounts'; params = { account: account.id, model: r.model }; label = L('Review affected account / model', '檢視受影響帳戶／模型'); } }
+  if (r.status === 499 && r.cancellationSource === 'client_disconnect') return el('p', { class: 'help' }, L('The client or a proxy closed the connection. If this was unexpected, check the client timeout and proxy logs.', '客戶端或代理伺服器關閉了連線。如果並非預期，請檢查客戶端逾時設定和代理伺服器日誌。'));
+  if (r.errorCode === 'GENERATION_FAILED') message = L('Generation ended without usable output. Review the upstream cause and send a new request from your client if you still need the result.', '生成結束時沒有可用輸出。請檢查上游原因，如仍需要結果，請從客戶端重新發送請求。');
+  else if (r.errorCode === 'NATIVE_PRECONDITION_REQUIRED') { message = L('The upstream rejected this request. This observation does not block later requests locally; no retry allowance is required. Only a later complete validated response verifies access.', '上游拒絕咗此請求。呢個紀錄唔會喺本機封鎖之後嘅請求，亦唔需要重試名額；只有之後完整驗證嘅回應先能驗證存取。'); if (account) { route = 'accounts'; params = { account: account.id, model: r.model }; label = L('Review affected account / model', '檢視受影響帳戶／模型'); } }
   else if (['ACCOUNT_LOGIN_REQUIRED', 'NATIVE_PERMISSION_OR_AUTH', 'OAUTH_REFRESH_FAILED', 'NATIVE_AUTH_REJECTED'].includes(r.errorCode) && account) { route = 'accounts'; params = { account: account.id }; label = L('Review account evidence', '檢視帳戶證據'); message = L('Review the reported authentication state and original evidence. No sign-in or retry will be started automatically.', '請檢查已回報驗證狀態及原始證據，不會自動登入或重試。'); }
   else if (r.errorCode === 'INVALID_API_KEY') { route = 'keys'; params = {}; label = L('Manage API keys', '管理 API 金鑰'); message = L('The caller key was rejected. Copy an active key or create a new one in API keys.', '呼叫端金鑰被拒絕。請在「API 金鑰」頁複製有效金鑰或建立新金鑰。'); }
   else if (['SESSION_BUSY', 'SESSION_CAPACITY', 'INVALID_SESSION_ID'].includes(r.errorCode)) { route = 'sessions'; params = {}; label = L('Review routing sessions', '檢視路由工作階段'); message = L('Review the reported routing sessions and caller session usage. This action only navigates; it does not retry the request.', '請檢查已回報路由工作階段及客戶端的 session 使用方式。此操作只會切換頁面，不會重試請求。'); }
@@ -1623,10 +1645,13 @@ function requestRecovery(r) {
 function inspectRequest(raw) {
   const r = requestMetadata(raw), original = S.overview?.requests?.find(item => item.id === r.id) || r;
   S.lastInspectedRequestId = r.id;
-  const failed = Number(r.status) >= 400, succeeded = Number(r.status) >= 200 && Number(r.status) < 300;
+  const { label, tone } = requestOutcome(r);
+  const failed = Number(r.status) >= 400;
   openDialog(L('Request details', '請求詳細資料'), L('Recorded outcome first. Original evidence and safe metadata are available below; unknown causes are not inferred.', '先顯示已記錄結果，下方提供原始證據及安全中繼資料；不會推斷未知原因。'), el('div', { class: 'form-stack' },
-    el('div', { class: 'request-outcome' }, badge(r.status ?? t('unknown'), failed ? 'rose' : succeeded ? 'teal' : ''), mono(r.errorCode || (succeeded ? L('Recorded success', '已記錄成功') : L('No error code supplied', '未提供錯誤碼')))),
-    definition([[L('Endpoint', '端點'), mono(r.path)], [t('model'), mono(r.model)], [t('account'), accountName(r.accountId)], [t('time'), date(r.at)], [t('latency'), duration(r.durationMs)]]),
+    el('div', { class: 'request-outcome' }, badge(r.status ?? t('unknown'), tone), label, mono(r.errorCode || (tone === 'teal' ? L('Recorded success', '已記錄成功') : L('No error code supplied', '未提供錯誤碼')))),
+    definition([...(r.upstreamCode ? [[L('Upstream cause', '上游原因'), mono(r.upstreamCode)]] : []),
+      ...(r.providerAttempts !== undefined ? [[L('Provider attempts', '供應商嘗試次數'), num(r.providerAttempts)]] : []),
+      [L('Endpoint', '端點'), mono(r.path)], [t('model'), mono(r.model)], [t('account'), accountName(r.accountId)], [t('time'), date(r.at)], [t('latency'), duration(r.durationMs)]]),
     failed && requestRecovery(r),
     fold('request-metadata-details', L('Safe request metadata', '安全請求中繼資料'), el('pre', { tabindex: '0' }, JSON.stringify(r, null, 2))),
     original.nativeEvidence && fold('request-provider-details', L('Native verification & output diagnostics', '原生驗證與輸出診斷'), upstreamErrorView(original.nativeEvidence, r.status)),

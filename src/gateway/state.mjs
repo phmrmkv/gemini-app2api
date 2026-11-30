@@ -120,14 +120,13 @@ export function validateSettings(input, { partial = false } = {}) {
   }
   return input;
 }
-function passwordRecord(password) {
+function passwordRecord(password, salt = crypto.randomBytes(24).toString("hex")) {
   if (
     typeof password !== "string" ||
     password.length < 12 ||
     password.length > 256
   )
     throw fault("ADMIN_PASSWORD_MIN_12_CHARS");
-  const salt = crypto.randomBytes(24).toString("hex");
   return { salt, hash: crypto.scryptSync(password, salt, 64).toString("hex") };
 }
 const digest = (s) => crypto.createHash("sha256").update(s).digest("hex");
@@ -437,15 +436,13 @@ export class StateStore {
     adminPassword = process.env.GATEWAY_ADMIN_PASSWORD,
     defaultProfile = DEFAULT_OAUTH_PROFILE,
     flockHelper = null,
+    lockOnOpen = false,
   } = {}) {
     const fallbackProfile = resolveDefaultOAuthProfile(defaultProfile);
     this.directory = path.resolve(directory);
     const configuredPassword = adminPassword === "" ? undefined : adminPassword;
     if (typeof configuredPassword === "string" && !configuredPassword.trim()) throw fault("ADMIN_PASSWORD_MIN_12_CHARS");
-    this.runtimeAdmin = configuredPassword === undefined
-      ? null
-      : passwordRecord(configuredPassword);
-    this.runtimeAdminRequired = !!this.runtimeAdmin;
+    this.runtimeAdminRequired = configuredPassword !== undefined;
     this.file = path.join(this.directory, "state.json");
     // Reject symlink ancestors rather than following an untrusted state path.
     let ancestor = this.directory;
@@ -470,6 +467,15 @@ export class StateStore {
     this.pidLockIdentity = null;
     this.locked = false;
     this.closed = false;
+    if (lockOnOpen) this.lock();
+    try {
+      this.#load(fallbackProfile, configuredPassword);
+    } catch (error) {
+      if (lockOnOpen) this.unlock();
+      throw error;
+    }
+  }
+  #load(fallbackProfile, configuredPassword) {
     if (fs.existsSync(this.file)) {
       checkFile(this.file);
       const size = fs.statSync(this.file).size;
@@ -486,6 +492,12 @@ export class StateStore {
         (this.data.admin !== null && (!this.data.admin?.hash || !this.data.admin?.salt))
       )
         throw fault("INVALID_STATE", 503);
+      // Recreate the runtime verifier with the remembered sessions' salt so a
+      // restart can validate them against the currently configured password.
+      const sessionSalt = this.data.adminLogin?.credential?.salt;
+      this.runtimeAdmin = this.runtimeAdminRequired
+        ? passwordRecord(configuredPassword, typeof sessionSalt === "string" && /^[a-f0-9]{48}$/.test(sessionSalt) ? sessionSalt : undefined)
+        : null;
       validateSettings(currentStoredSettings(this.data.settings));
       if (
         (this.data.profile === null || this.data.profile === undefined) &&
@@ -495,6 +507,7 @@ export class StateStore {
         this.data.profile = structuredClone(fallbackProfile);
       }
     } else {
+      this.runtimeAdmin = this.runtimeAdminRequired ? passwordRecord(configuredPassword) : null;
       this.data = {
         version: 1,
         admin: this.runtimeAdmin,

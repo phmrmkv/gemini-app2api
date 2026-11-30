@@ -80,6 +80,8 @@ Both the server and CLI load `.env` from the working directory when present (or 
 
 Set `GATEWAY_ADMIN_PASSWORD` to a unique `12–256` character password to require sign-in. Leaving it empty skips the password prompt **only when bound to loopback with a loopback public origin** (still enforcing `HttpOnly`/`SameSite` session cookies, `Origin`, and CSRF checks on mutations, and still requiring Bearer API keys on `/v1/*`). Do not use passwordless admin mode on shared multi-user hosts; non-loopback binds or remote origins without a password fail startup with `ADMIN_PASSWORD_REQUIRED_FOR_REMOTE`.
 
+On a trusted device, select **Keep me signed in for 30 days** when entering the admin password. The gateway stores a hash of the session token in its private state so the same browser can resume after a restart at the same origin. The session ends at expiry, on sign-out, or when the runtime admin password changes. With the option unchecked, sign-in lasts up to 8 hours and ends on restart.
+
 ### Optional: overriding the default OAuth client profile
 
 Fresh installations and upgrades from earlier `profile: null` state files (when `accounts` is empty) automatically use the built-in desktop OAuth 2.0 loopback configuration—no `import-profile` step is required before signing in. If you explicitly want to supply your own compatible OAuth client configuration before adding any accounts (never include user access or refresh tokens in the profile JSON), `import-profile` accepts either an object or an array containing a `context: 2` / `enableFst: true` entry:

@@ -31,8 +31,7 @@ try {
       JSON.stringify({ initialized: true, directory: store.directory }),
     );
   } else if (command === "import-profile") {
-    const store = new StateStore();
-    store.lock();
+    const store = new StateStore({ lockOnOpen: true });
     try {
       store.importProfile(await input());
       console.log(JSON.stringify({ profileImported: true }));
@@ -40,8 +39,7 @@ try {
       store.unlock();
     }
   } else if (command === "create-key") {
-    const store = new StateStore();
-    store.lock();
+    const store = new StateStore({ lockOnOpen: true });
     try {
       console.log(JSON.stringify(store.createKey(args.join(" ") || "CLI key")));
     } finally {

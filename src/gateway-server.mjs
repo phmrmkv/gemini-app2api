@@ -33,7 +33,7 @@ async function closeBounded(instance, timeoutMs = 7000) {
 let store, app;
 try {
   loadLocalEnvironment();
-  store = new StateStore();
+  store = new StateStore({ lockOnOpen: true });
   const settings = store.settings();
   if (process.env.GATEWAY_HOST !== undefined)
     settings.host = process.env.GATEWAY_HOST;
@@ -95,7 +95,6 @@ try {
   if (emptyFailover !== undefined && !["0", "1"].includes(emptyFailover)) throw fault("INVALID_EMPTY_RESPONSE_FAILOVER");
   const automaticRecovery = process.env.GATEWAY_AUTOMATIC_RECOVERY;
   if (automaticRecovery !== undefined && !['0', '1'].includes(automaticRecovery)) throw fault('INVALID_AUTOMATIC_RECOVERY');
-  store.lock();
   app = createGateway({
     store,
     publicOrigin,

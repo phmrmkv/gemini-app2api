@@ -119,6 +119,31 @@ test("real admin login, copyable key vault, revoke, cookie isolation and logout"
     (await page.request.get(f.base + "/admin/api/overview")).status(),
   ).toBe(401);
 });
+
+test('remembered admin sign-in sets an extended cookie and sign-out clears it', async ({ page, context }) => {
+  await page.goto(f.base + '/admin/');
+  const remember = page.getByRole('checkbox', { name: 'Keep me signed in for 30 days' });
+  await expect(remember).not.toBeChecked();
+  await remember.check();
+  await page.locator('#admin-password').fill(PASSWORD);
+  const loginRequest = page.waitForRequest(request => request.method() === 'POST' && request.url().endsWith('/admin/api/login'));
+  await page.locator('#login-submit').click();
+  expect((await loginRequest).postDataJSON().remember).toBe(true);
+  await expect(page.locator('[data-page="accounts"]')).toBeVisible();
+
+  const cookie = (await context.cookies()).find(item => item.name === 'gateway_admin');
+  expect(cookie).toMatchObject({ httpOnly: true, sameSite: 'Strict', path: '/admin' });
+  expect(cookie.expires - Date.now() / 1000).toBeGreaterThan(29 * 24 * 60 * 60);
+  await page.reload();
+  await expect(page.locator('[data-page="accounts"]')).toBeVisible();
+
+  await page.locator('#logout').click();
+  await page.locator('#dialog-confirm').click();
+  await expect(page.locator('#login-form')).toBeVisible();
+  expect((await context.cookies()).some(item => item.name === 'gateway_admin')).toBe(false);
+  expect((await page.request.get(f.base + '/admin/api/session')).status()).toBe(401);
+});
+
 test("account confirmation/cancel/removal, unknown quota, settings and sanitized diagnostics", async ({
   page,
 }) => {
@@ -572,6 +597,8 @@ test("HTTP2 reset code is distinct from gRPC status in admin and does not imply 
   const response=await f.api("/v1/chat/completions",{method:"POST",body:{model:"gemini-neon",messages:[{role:"user",content:"Synthetic request"}],stream:true}});
   expect(response.status).toBe(422);const requestId=response.headers.get("x-request-id");const error=(await response.json()).error;expect(error.code).toBe("GENERATION_FAILED");expect(error.upstream_code).toBe("NATIVE_STREAM_RESET");
   await login(page);await route(page,"accounts");
+  const failedRequest = page.locator('#mission-bottom-deck .feed-row').filter({ hasText: 'Generation failed' });
+  await expect(failedRequest).toContainText('NATIVE_STREAM_RESET');
   const erroredId=(await (await f.admin("accounts")).json()).accounts.find(a=>a.lastError).id;
   await page.locator(`[data-account-card="${erroredId}"] [data-action="open-drawer"]`).click();
   await expect(page.locator('#account-drawer [data-account-upstream-error] [data-http2-reset]')).toContainText('HTTP/2 RST_STREAM 8');
@@ -580,9 +607,33 @@ test("HTTP2 reset code is distinct from gRPC status in admin and does not imply 
   await expect(page.locator('body')).not.toContainText('SYNTHETIC_PRIVATE_TRANSPORT_DETAIL');
   await page.keyboard.press('Escape');await expect(page.locator('#account-drawer')).toBeHidden();
   await route(page,"requests");await page.locator(`[data-request-id="${requestId}"]`).click();
+  const details = page.locator('#action-dialog');
+  await expect(details.locator('dt:text-is("Upstream cause") + dd')).toContainText('NATIVE_STREAM_RESET');
+  await expect(details.locator('dt:text-is("Provider attempts") + dd')).toHaveText('1');
   await expect(page.locator('#action-dialog [data-http2-reset]')).toContainText('HTTP/2 RST_STREAM 8');
   await expect(page.locator('#action-dialog')).toContainText('not gRPC status');
   expect(opened).toBe(1);
+});
+
+test('recent traffic identifies a confirmed client disconnect and its source', async ({ page }) => {
+  await page.route('**/admin/api/overview', async route => {
+    const response = await route.fetch();
+    const overview = await response.json();
+    const cancelledRequest = {
+      id: 'req_synthetic_disconnect', at: Date.now(), path: '/v1/chat/completions', model: 'gemini-neon',
+      accountId: 'acc-0', status: 499, durationMs: 1177, errorCode: 'NATIVE_TURN_ABORTED',
+      cancellationSource: 'client_disconnect', providerAttempts: 1,
+    };
+    await route.fulfill({ response, json: { ...overview, requests: [cancelledRequest] } });
+  });
+
+  await login(page);
+  const cancelled = page.locator('#mission-bottom-deck .feed-row').filter({ hasText: 'Client disconnected' });
+  await expect(cancelled).toContainText('499');
+  await cancelled.getByRole('button', { name: 'Inspect' }).click();
+  const details = page.locator('#action-dialog');
+  await expect(details).toContainText('NATIVE_TURN_ABORTED');
+  await expect(details).toContainText(/client.*proxy|proxy.*client/i);
 });
 
 test("local passwordless admin skips login but keeps session, CSRF and API-key boundaries", async ({page,context}) => {
@@ -850,12 +901,12 @@ test("overview attention tiles, category chip, Sign-in needed filter, i18n and p
   await route(page, 'sessions');
   await expect(page.locator('#session-results')).toContainText('Quota exhausted');
   await expect(page.locator('#session-results')).toContainText('Upstream precondition rejected');
-  await expect(page.locator('#session-results')).toContainText('Tool format recovered');
+  await expect(page.locator('#session-results')).toContainText('Tool format error');
 
   await page.locator('#lang-zh-HK').click();
   await expect(page.locator('#session-results')).toContainText('配額耗盡');
   await expect(page.locator('#session-results')).toContainText('上游前置條件被拒');
-  await expect(page.locator('#session-results')).toContainText('工具格式錯誤後重試');
+  await expect(page.locator('#session-results')).toContainText('工具格式錯誤');
 
   await route(page, 'accounts');
   await page.locator('[data-account-card="acc-0"] [data-action="open-drawer"]').click();

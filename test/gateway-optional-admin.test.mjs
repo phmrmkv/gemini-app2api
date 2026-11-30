@@ -1,10 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import { request as httpRequest } from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { StateStore } from "../src/gateway/state.mjs";
 import { createGateway } from "../src/gateway/app.mjs";
+import { Security } from "../src/gateway/security.mjs";
 function appFor(store, options = {}) {
   const accounts = { close() {}, list: () => [] };
   return createGateway({
@@ -181,6 +183,97 @@ test("configured runtime login rejects the old persisted password and retains AP
     ).status,
     401,
   );
+});
+test("remembered admin cookies survive a restart and logout revokes them across restarts", async (t) => {
+  const password = "synthetic-remembered-password";
+  const { directory, store } = state(t, password);
+  let app = appFor(store);
+  t.after(() => app.close());
+  const base = await app.listen({ host: "127.0.0.1", port: 0 });
+  const port = Number(new URL(base).port);
+  const request = (endpoint, { cookie, csrf, body, method = "GET" } = {}) =>
+    new Promise((resolve, reject) => {
+      const req = httpRequest(base + "/admin/api/" + endpoint, {
+        method,
+        agent: false,
+        headers: {
+          ...(method === "POST" ? { Origin: base } : {}),
+          ...(body ? { "Content-Type": "application/json" } : {}),
+          ...(cookie ? { Cookie: cookie } : {}),
+          ...(csrf ? { "X-CSRF-Token": csrf } : {}),
+        },
+      }, async res => {
+        try {
+          res.setEncoding("utf8");
+          let payload = "";
+          for await (const chunk of res) payload += chunk;
+          resolve({ status: res.statusCode, cookie: res.headers["set-cookie"]?.[0], data: JSON.parse(payload) });
+        } catch (error) {
+          reject(error);
+        }
+      });
+      req.once("error", reject);
+      req.end(body ? JSON.stringify(body) : undefined);
+    });
+  const restart = async () => {
+    await app.close();
+    app = appFor(new StateStore({ directory, adminPassword: password }));
+    await app.listen({ host: "127.0.0.1", port });
+  };
+  const ordinary = await request("login", { method: "POST", body: { password } });
+  assert.equal(ordinary.status, 200);
+  const ordinaryCookie = ordinary.cookie.split(";")[0];
+  const remembered = await request("login", { method: "POST", body: { password, remember: true } });
+  assert.equal(remembered.status, 200);
+  assert.match(remembered.cookie, /HttpOnly; SameSite=Strict; Path=\/admin; Max-Age=2592000/);
+  const cookie = remembered.cookie.split(";")[0];
+  const { csrf } = remembered.data;
+  const disk = fs.readFileSync(store.file, "utf8");
+  assert.ok(!disk.includes(cookie.slice("gateway_admin=".length)));
+  assert.ok(!disk.includes(password));
+  await restart();
+  assert.equal((await request("session", { cookie: ordinaryCookie })).status, 401);
+  const restored = await request("session", { cookie });
+  assert.equal(restored.status, 200);
+  assert.equal(restored.data.csrf, csrf);
+  assert.equal((await request("logout", { method: "POST", cookie })).status, 403);
+  assert.equal((await request("logout", { method: "POST", cookie, csrf })).status, 200);
+  await restart();
+  assert.equal((await request("session", { cookie })).status, 401);
+});
+
+test("remembered admin sessions expire and a runtime password change revokes earlier sessions", (t) => {
+  const password = "synthetic-original-admin-secret";
+  const { directory, store } = state(t, password);
+  const origin = "https://admin.example.test";
+  let now = 1000;
+  const auth = new Security(store, { now: () => now });
+  const req = token => ({ headers: { cookie: `gateway_admin=${token}` } });
+  const { token } = auth.login(password, "local-fixture", { remember: true, origin });
+  now += 9 * 3600000;
+  assert.ok(auth.session(req(token), origin));
+  assert.equal(auth.session(req(token), "https://other.example.test"), null);
+  const second = auth.login(password, "local-fixture", { remember: true, origin });
+  now = 1000 + 30 * 86400000;
+  assert.equal(auth.session(req(token), origin), null);
+  assert.ok(auth.session(req(second.token), origin));
+  const restart = adminPassword => new Security(new StateStore({ directory, adminPassword }), { now: () => now });
+  assert.equal(restart("synthetic-changed-admin-secret").session(req(second.token), origin), null);
+  assert.equal(restart(password).session(req(second.token), origin), null);
+});
+
+test("exclusive state open acquires the lock before reading and releases it on read failure", (t) => {
+  const { directory, store } = state(t, "");
+  const open = () => new StateStore({ directory, adminPassword: "", lockOnOpen: true });
+  const owner = open();
+  try {
+    fs.writeFileSync(store.file, "invalid synthetic state");
+    assert.throws(open, { code: "STATE_IN_USE" });
+  } finally {
+    owner.unlock();
+  }
+  assert.throws(open, { code: "INVALID_STATE" });
+  assert.throws(open, { code: "INVALID_STATE" });
 });
 test("passwordless listener rejects public binds and origins before binding", async (t) => {
   const { store } = state(t);

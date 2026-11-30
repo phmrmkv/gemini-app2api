@@ -127,13 +127,34 @@ for (const route of ['chat/completions', 'responses']) for (const stream of [fal
   assert.equal(next.status, 200); assert.match(await next.text(), /Recovered/); assert.equal(f.seen.length, 5);
 });
 
-test('ordinary client cancellation is recorded as cancellation and does not block a later identical request', async t => {
-  const f = await fixture({ delay: 100, allowAutomaticRecovery: false, allowFailover: false }); t.after(f.close);
-  const controller = new AbortController(); const pending = send(f, body, controller.signal);
-  await until(() => f.seen.length === 1); controller.abort(); await assert.rejects(pending, { name: 'AbortError' });
-  await until(() => f.app.overview().requests.length === 1);
-  assert.equal(f.app.overview().requests[0].cancellationSource, 'client_disconnect');
-  const retry = await send(f, body); assert.equal(retry.status, 200); await retry.text(); assert.equal(f.seen.length, 2);
+for (const initialFailure of [false, true]) test(`client disconnect preserves ${initialFailure ? 'the prior failure hint' : 'account affinity'} for the same session`, async t => {
+  const initialTurn = initialFailure
+    ? Object.assign(Error('Synthetic reset'), { code: 'NATIVE_STREAM_RESET', status: 502 })
+    : 'Synthetic initial answer';
+  const f = await fixture({ turns: [initialTurn], delay: 100, allowAutomaticRecovery: false, allowFailover: false });
+  t.after(f.close);
+  const first = await send(f, body);
+  assert.equal(first.status, initialFailure ? 422 : 200);
+  await first.text();
+  assert.equal(f.app.overview().requests[0].accountId, 'acc-0');
+
+  const controller = new AbortController();
+  const pending = send(f, body, controller.signal);
+  await until(() => f.seen.length === 2);
+  controller.abort();
+  await assert.rejects(pending, { name: 'AbortError' });
+  await until(() => f.app.overview().requests.length === 2);
+  const cancelled = f.app.overview().requests[0];
+  assert.equal(cancelled.status, 499);
+  assert.equal(cancelled.cancellationSource, 'client_disconnect');
+  const expectedAccount = initialFailure ? 'acc-1' : 'acc-0';
+  assert.equal(cancelled.accountId, expectedAccount);
+
+  const next = await send(f, body);
+  assert.equal(next.status, 200);
+  await next.text();
+  assert.equal(f.seen.length, 3);
+  assert.equal(f.app.overview().requests[0].accountId, expectedAccount);
 });
 
 test('an explicitly signalled request deadline is a timeout, not a caller cancellation', async () => {

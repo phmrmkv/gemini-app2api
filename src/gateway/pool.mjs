@@ -299,13 +299,16 @@ export class AccountPool {
           if (kind === "auth") this.accounts.invalidate?.(account.id);
           const rawAutomaticKind = this.allowAutomaticRecovery ? automaticRecoveryKind(error, model) : null;
           const recoveryKind = rawAutomaticKind ?? kind;
-          // Verified post_tool / post_output idle stalls delivered usable output; do not poison
-          // sticky session affinity (which would ping-pong accounts and thrash per-account blobCache).
-          outcome = {
-            accountId: account.id,
-            model,
-            lastFailure: (!benignPostIdle && recoveryKind) ? { accountId: account.id, model, kind: recoveryKind } : null,
-          };
+          const clientDisconnected = error?.status === 499 && signal?.reason?.code === 'CLIENT_DISCONNECTED';
+          // A caller disconnect conveys no new routing outcome about this account.
+          if (!clientDisconnected) {
+            // Verified post_tool / post_output idle stalls delivered usable output and keep affinity.
+            outcome = {
+              accountId: account.id,
+              model,
+              lastFailure: (!benignPostIdle && recoveryKind) ? { accountId: account.id, model, kind: recoveryKind } : null,
+            };
+          }
           const hasAlternative = this.available(model).some(a => !tried.has(a.id));
           const decision = planRetry(
             { error, kind, rawAutomaticKind, verifiedEmpty: isVerifiedEmptyResponse(error, model), explicitQuota: isExplicitQuotaFailure(error) },

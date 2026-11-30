@@ -566,6 +566,7 @@ export function createGateway({
     let accountId = null,
       status = 200,
       errorCode = null,
+      upstreamCode = null,
       toolCalls = 0,
       continued = false,
       nativeEvidence = null,
@@ -693,6 +694,7 @@ export function createGateway({
           terminalNoOutput: true, upstreamCode: errorCode, upstreamStatus: status, nativeEvidence,
         });
         if (!res.headersSent) {
+          upstreamCode = terminal.upstreamCode;
           status = terminalStatus; errorCode = terminal.code; outputIncomplete = true; res.incomplete = true;
           res.setHeader('X-Should-Retry', 'false');
           throw terminal;
@@ -700,6 +702,7 @@ export function createGateway({
         if (delivery.keepaliveOnlyHeaders) {
           error = terminal;
           errorCode = terminal.code;
+          upstreamCode = terminal.upstreamCode;
         }
       }
       let interrupted = false;
@@ -741,6 +744,7 @@ export function createGateway({
         durationMs: timings.totalMs,
         timings,
         errorCode,
+        ...(upstreamCode ? { upstreamCode } : {}),
         ...(controller.signal.aborted ? { cancellationSource: controller.signal.reason?.code === 'REQUEST_DEADLINE' ? 'request_deadline'
           : controller.signal.reason?.code === 'SERVER_SHUTDOWN' ? 'server_shutdown' : 'client_disconnect' } : {}),
         ...(previousRequestId ? { previousRequestId } : {}),
@@ -910,18 +914,20 @@ export function createGateway({
         return;
       }
       if (p.startsWith("/admin/api/")) {
+        const sessionOrigin = `${expected.protocol}//${parsedHost.hostname}${originPortSuffix}`;
         if (req.method === "POST" && p === "/admin/api/login") {
           security.checkOrigin(req, adminAllowedOrigins);
           const body = await readJson(req, 4096);
           if (req.aborted || res.destroyed) return;
-          only(body, ["password"]);
-          const login = security.login(body.password, req.socket.remoteAddress);
-          res.setHeader("Set-Cookie", security.cookie(login.token));
+          only(body, ["password", "remember"]);
+          if (body.remember !== undefined && typeof body.remember !== "boolean") throw fault("INVALID_REQUEST");
+          const login = security.login(body.password, req.socket.remoteAddress, { remember: body.remember, origin: sessionOrigin });
+          res.setHeader("Set-Cookie", security.cookie(login.token, { maxAge: login.maxAge }));
           auditEvent("admin.login");
           return json(res, { csrf: login.csrf, authRequired: security.adminAuthRequired });
         }
         if (p === "/admin/api/session" && req.method === "GET") {
-          let session = security.session(req);
+          let session = security.session(req, sessionOrigin);
           if (!session && !security.adminAuthRequired) {
             const remote = req.socket.remoteAddress;
             const loopback = remote === "127.0.0.1" || remote === "::1" || remote === "::ffff:127.0.0.1";
@@ -935,7 +941,7 @@ export function createGateway({
               throw fault("ORIGIN_REJECTED", 403);
             if (site && !["same-origin", "none"].includes(site)) throw fault("ORIGIN_REJECTED", 403);
             if (!isAdminHost) throw fault("HOST_REJECTED", 403);
-            const bootstrap = security.issueSession(remote);
+            const bootstrap = security.issueSession();
             res.setHeader("Set-Cookie", security.cookie(bootstrap.token));
             session = { csrf: bootstrap.csrf };
           }
@@ -943,8 +949,8 @@ export function createGateway({
           return json(res, { authenticated: true, csrf: session.csrf, authRequired: security.adminAuthRequired });
         }
         const session = sensitiveMethods.has(req.method)
-          ? security.requireMutation(req, adminAllowedOrigins)
-          : security.requireAdmin(req);
+          ? security.requireMutation(req, adminAllowedOrigins, sessionOrigin)
+          : security.requireAdmin(req, sessionOrigin);
         if (p === "/admin/api/logout" && req.method === "POST") {
           security.logout(session);
           res.setHeader("Set-Cookie", security.cookie("", { clear: true }));
