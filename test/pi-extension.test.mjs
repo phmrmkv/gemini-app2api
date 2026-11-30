@@ -1192,7 +1192,7 @@ test('/gemini-quota command fetches token via modelRegistry and formats usage ro
   );
 
   assert.equal(registeredProvider.id, 'gemini-app');
-  assert.equal(MODELS.length, 5);
+  assert.equal(MODELS.length, 4);
   assert.ok(registeredCommands.has('gemini-quota'));
 
   await registeredCommands.get('gemini-quota').handler('', {
@@ -1537,7 +1537,7 @@ test('registerGeminiAppExtension falls back to 2-arg registerProvider(id, config
   const { id, config } = registeredByName[0];
   assert.equal(id, 'gemini-app');
   assert.equal(config.api, 'gemini-app-api');
-  assert.equal(config.models.length, 5);
+  assert.equal(config.models.length, 4);
   assert.equal(config.oauth.getApiKey({ access: 'cred-token' }), 'cred-token');
 
   const cred = await config.oauth.login({

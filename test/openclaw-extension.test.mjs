@@ -236,7 +236,7 @@ test('OAuth login supports local browser flow, remote VPS callback flow, scoped 
   });
   assert.equal(ultraRes.profiles[0].credential.subscriptionTier, 'ultra');
   assert.equal(loginNotes(ultraRes).includes('gemini-carbon (512k, Google AI Ultra)'), true);
-  assert.equal(ultraRes.configPatch.models.providers['gemini-app'].models.length, 5);
+  assert.equal(ultraRes.configPatch.models.providers['gemini-app'].models.length, 4);
 
   // Remote VPS flow (copy-paste localhost callback URL)
   const remoteRes = await provider.auth[0].run({
