@@ -62,7 +62,7 @@ test('OpenCode config hook registers gemini-app provider from MODEL_SPECS and pr
 });
 
 test('OpenCode registers gemini-carbon with Neon-equivalent metadata and lists it only for Google AI Ultra or unknown tiers', () => {
-  const expectedOrder = ['gemini-neon', 'gemini-carbon', 'gemini-hydrogen', 'gemini-flash-lite', 'gemini-auto'];
+  const expectedOrder = ['gemini-neon', 'gemini-carbon', 'gemini-hydrogen', 'gemini-auto'];
   assert.deepEqual(Object.keys(OPENCODE_MODELS), expectedOrder);
   const carbon = OPENCODE_MODELS['gemini-carbon'];
   assert.equal(carbon.id, 'gemini-carbon');

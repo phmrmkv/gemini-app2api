@@ -6,7 +6,7 @@ import { Accounts } from "../src/gateway/accounts.mjs";
 import { AccountPool, classifyFailure } from "../src/gateway/pool.mjs";
 import { verifiedState } from "../src/gateway/provider-state.mjs";
 const ARGON = "gemini-neon",
-  FLASH = "gemini-flash-lite";
+  FLASH = "gemini-hydrogen";
 const originalError =
   "com.google.assistant.boq.bard.application.utils.BardStatusException: Before proceeding, please accept our terms of service.";
 const request = (
@@ -170,7 +170,7 @@ test("Argon rejection and Flash verification remain distinct evidence, not routi
   const a = (await listed(f))[0];
   assert.equal(a.modelStates[ARGON].state, "rejected");
   assert.equal(a.modelStates[FLASH].state, "verified");
-  assert.equal(a.modelStates[FLASH].mode, 6);
+  assert.equal(a.modelStates[FLASH].mode, 1);
   const ready = await f.request("/ready"); assert.equal(ready.status, 200);
   assert.equal((await ready.json()).upstreamVerified, false);
   assert.equal(f.app.pool.available(ARGON).length, 1);

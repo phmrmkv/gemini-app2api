@@ -1192,7 +1192,7 @@ test('/gemini-quota command fetches token via modelRegistry and formats usage ro
   );
 
   assert.equal(registeredProvider.id, 'gemini-app');
-  assert.equal(MODELS.length, 5);
+  assert.equal(MODELS.length, 4);
   assert.ok(registeredCommands.has('gemini-quota'));
 
   await registeredCommands.get('gemini-quota').handler('', {
@@ -1256,7 +1256,6 @@ test('Pi CLI offline smoke test loads ./extensions/pi and registers gemini-app m
   assert.match(result.stdout, /gemini-neon/);
   assert.match(result.stdout, /gemini-carbon/);
   assert.match(result.stdout, /gemini-hydrogen/);
-  assert.match(result.stdout, /gemini-flash-lite/);
   assert.match(result.stdout, /gemini-auto/);
 });
 
@@ -1538,7 +1537,7 @@ test('registerGeminiAppExtension falls back to 2-arg registerProvider(id, config
   const { id, config } = registeredByName[0];
   assert.equal(id, 'gemini-app');
   assert.equal(config.api, 'gemini-app-api');
-  assert.equal(config.models.length, 5);
+  assert.equal(config.models.length, 4);
   assert.equal(config.oauth.getApiKey({ access: 'cred-token' }), 'cred-token');
 
   const cred = await config.oauth.login({
@@ -1767,11 +1766,11 @@ test('filterGeminiModels restricts Free accounts to gemini-auto on both createPr
   // Pro keeps every gemini-app model except gemini-carbon (Google AI Ultra only); unknown credentials keep all of them
   assert.deepEqual(
     filterGeminiModels(MODELS, { type: 'oauth', subscriptionTier: 'pro' }).map((m) => m.id),
-    ['gemini-neon', 'gemini-hydrogen', 'gemini-flash-lite', 'gemini-auto'],
+    ['gemini-neon', 'gemini-hydrogen', 'gemini-auto'],
   );
   assert.deepEqual(
     filterGeminiModels(MODELS, undefined).map((m) => m.id),
-    ['gemini-neon', 'gemini-carbon', 'gemini-hydrogen', 'gemini-flash-lite', 'gemini-auto'],
+    ['gemini-neon', 'gemini-carbon', 'gemini-hydrogen', 'gemini-auto'],
   );
 
   let createdDef = null;
@@ -1799,7 +1798,7 @@ test('filterGeminiModels restricts Free accounts to gemini-auto on both createPr
 
 test('Pi registers gemini-carbon with Neon-equivalent metadata and hides it from Free, Plus and Pro accounts only', () => {
   const ids = MODELS.map((m) => m.id);
-  assert.deepEqual(ids, ['gemini-neon', 'gemini-carbon', 'gemini-hydrogen', 'gemini-flash-lite', 'gemini-auto']);
+  assert.deepEqual(ids, ['gemini-neon', 'gemini-carbon', 'gemini-hydrogen', 'gemini-auto']);
   const carbon = MODELS.find((m) => m.id === 'gemini-carbon');
   const neon = MODELS.find((m) => m.id === 'gemini-neon');
   assert.equal(carbon.name, 'Gemini Carbon');

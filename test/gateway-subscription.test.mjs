@@ -341,7 +341,6 @@ test('confirmed Free subscription invalidates stale pre-Free Neon verification a
   f.store.data.accounts[0].providerStates = {
     'gemini-neon': { state: 'verified', checkedAt: preFreeAt, mode: 3, attributionVerified: true },
     'gemini-hydrogen': { state: 'verified', checkedAt: preFreeAt, mode: 1, attributionVerified: true },
-    'gemini-flash-lite': { state: 'verified', checkedAt: preFreeAt, mode: 6 },
   };
   f.store.save();
 
@@ -356,15 +355,12 @@ test('confirmed Free subscription invalidates stale pre-Free Neon verification a
   const snapAfterFree = f.app.pool.snapshotAccounts().find(a => a.id === 'acc-0');
   assert.equal(snapAfterFree.modelStates['gemini-neon'].state, 'unverified');
   assert.equal(snapAfterFree.modelStates['gemini-hydrogen'].state, 'verified');
-  assert.equal(snapAfterFree.modelStates['gemini-flash-lite'].state, 'verified');
   assert.equal(snapAfterFree.routingEligibilityByModel['gemini-neon'], false);
   assert.equal(snapAfterFree.routingEligibilityByModel['gemini-hydrogen'], true);
-  assert.equal(snapAfterFree.routingEligibilityByModel['gemini-flash-lite'], true);
   assert.deepEqual(snapAfterFree.planExcludedModels, ['gemini-neon', 'gemini-carbon']);
   assert.equal(snapAfterFree.routingEligible, true);
   assert.equal(f.app.pool.available('gemini-neon').some(a => a.id === 'acc-0'), false);
   assert.equal(f.app.pool.available('gemini-hydrogen').some(a => a.id === 'acc-0'), true);
-  assert.equal(f.app.pool.available('gemini-flash-lite').some(a => a.id === 'acc-0'), true);
 
   // Disabling acc-0 must NOT misclassify hydrogen/flash-lite as planExcludedModels.
   f.store.data.accounts[0].enabled = false;
@@ -399,7 +395,7 @@ test('confirmed Free subscription invalidates stale pre-Free Neon verification a
   assert.equal(f.app.accounts.list()[0].modelStates['gemini-hydrogen'].state, 'verified');
 });
 
-test('Carbon verification needs mode 8 plus Carbon attribution and records attributionVerified; Neon, Hydrogen and Flash Lite keep their own rules', () => {
+test('Carbon verification needs mode 8 plus Carbon attribution and records attributionVerified; Neon and Hydrogen keep their own rules', () => {
   const CARBON = 'gemini-carbon';
   // Real attributions seen on a Google AI Ultra account: High (level 2), Medium (level 4) and the plain form (levels 0 and 1).
   for (const value of ['Used 4 Carbon High model', 'Used 4 Carbon Medium model', 'Used 4 Carbon model']) assert.equal(hasCarbonAttribution(value), true, value);
@@ -417,7 +413,6 @@ test('Carbon verification needs mode 8 plus Carbon attribution and records attri
   assert.equal(verifiedState('gemini-neon', { model: 'gemini-neon', resolvedModeCategory: 3, attribution: 'Used 4 Neon High model' }).attributionVerified, true);
   assert.equal(verifiedState('gemini-hydrogen', { model: 'gemini-hydrogen', resolvedModeCategory: 1, attribution: 'Used 4 Carbon High model' }), null);
   assert.equal(verifiedState('gemini-hydrogen', { model: 'gemini-hydrogen', resolvedModeCategory: 1, attribution: 'Used 4 Hydrogen High model' }).attributionVerified, true);
-  assert.equal(Object.hasOwn(verifiedState('gemini-flash-lite', { model: 'gemini-flash-lite', resolvedModeCategory: 6 }, 1000), 'attributionVerified'), false);
   // A persisted Carbon state without the attribution flag, or with another mode, is not trusted.
   const now = Date.now();
   const stateOf = persisted => modelState({ providerStates: { [CARBON]: persisted } }, CARBON).state;
@@ -448,9 +443,9 @@ test('Carbon routing leaves confirmed Free, Plus and Pro accounts out unless ver
     const fresh = { ...account, providerStates: verifiedAt(snapshotAt + 1000) };
     assert.equal(modelState(fresh, CARBON).state, 'verified', plan + ' fresh');
     assert.equal(modelRoutingAllowed(fresh, CARBON), true, plan + ' fresh');
-    // Only Free keeps gating Neon, exactly as before; Hydrogen and Flash Lite are never gated.
+    // Only Free keeps gating Neon, exactly as before; Hydrogen is never gated.
     assert.equal(modelRoutingAllowed(account, 'gemini-neon'), plan !== 'free', plan);
-    for (const other of ['gemini-hydrogen', 'gemini-flash-lite']) assert.equal(modelRoutingAllowed(account, other), true, plan + ' ' + other);
+    for (const other of ['gemini-hydrogen']) assert.equal(modelRoutingAllowed(account, other), true, plan + ' ' + other);
   }
   for (const [label, account] of [
     ['ultra', { subscription: official(3) }],
@@ -481,7 +476,6 @@ test('Pool and HTTP keep Carbon off confirmed Free/Plus/Pro accounts, route it t
     assert.deepEqual(a.planExcludedModels, excluded, 'tier ' + nativeTier);
     assert.equal(a.routingEligibilityByModel['gemini-carbon'], !excluded.includes('gemini-carbon'));
     assert.equal(a.routingEligibilityByModel['gemini-hydrogen'], true);
-    assert.equal(a.routingEligibilityByModel['gemini-flash-lite'], true);
     assert.equal(ids('gemini-carbon').includes('acc-0'), !excluded.includes('gemini-carbon'));
   }
   assert.deepEqual(snap('acc-1').planExcludedModels, []);

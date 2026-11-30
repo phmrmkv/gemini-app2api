@@ -6,6 +6,8 @@ Release notes for Gemini App2API.
 
 ### Fork improvements
 
+- Remove `gemini-flash-lite` from the fork’s model catalog, admin and extensions. Requests for this retired ID return `UNSUPPORTED_MODEL`.
+
 - Refresh the account snapshot after a model test so the verification badge updates immediately.
 - Refresh model status periodically in the account view when automatic refresh is enabled.
 - Add opt-in background model checks with `GATEWAY_AUTO_VERIFY_MODELS=1`. Every 15 minutes, the gateway can verify one eligible account/model pair; confirmations and attempts suppress repeat checks for 24 hours.
