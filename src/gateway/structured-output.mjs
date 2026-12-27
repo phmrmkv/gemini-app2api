@@ -122,7 +122,7 @@ function stripSoleTopLevelJsonFence(text) {
   if (!trimmed.startsWith('```') || !trimmed.endsWith('```')) return trimmed;
   const firstNl = trimmed.indexOf('\n');
   if (firstNl === -1) return trimmed;
-  const header = trimmed.slice(3, firstNl).replace(/\r$/, '');
+  const header = trimmed.slice(3, firstNl).trim().toLowerCase();
   if (header !== '' && header !== 'json') return trimmed;
   const beforeClosing = trimmed.slice(firstNl + 1, -3);
   if (!beforeClosing.endsWith('\n')) return trimmed;

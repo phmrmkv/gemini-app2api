@@ -27,7 +27,16 @@ for (const stream of [false, true]) for (const incomplete of [false, true]) {
   writeResponsesResponse(sink, { ...result, incomplete,
     incompleteDetails: incomplete ? { reason: 'upstream_interrupted', code: 'NATIVE_STREAM_CLOSED_EARLY' } : null,
     outputError: incomplete ? { code: 'NATIVE_STREAM_CLOSED_EARLY' } : null }, { stream });
-  const payload = stream ? sink.events().at(-1).response : JSON.parse(sink.text());
+  const evs = stream ? sink.events() : null;
+  if (stream) {
+    for (const ev of evs.slice(0, 2)) {
+      assert.equal(ev.response.status, 'in_progress');
+      assert.equal(ev.response.usage, null);
+      assert.equal(ev.response.error, null);
+      assert.equal(ev.response.incomplete_details, null);
+    }
+  }
+  const payload = stream ? evs.at(-1).response : JSON.parse(sink.text());
   assert.deepEqual(payload.usage, mapped);
   assert.equal(payload.status, incomplete ? 'incomplete' : 'completed');
   cases++;

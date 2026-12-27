@@ -15,6 +15,12 @@ import { RESPONSE_TOOL_IDENTITIES, normalizeResponsesTools, responsesCallFields 
 import { toResponsesUsage } from './openai-usage.mjs';
 
 export const CANONICAL_BUILT = Symbol('canonicalBuilt');
+export const RESPONSE_IGNORED_TOKEN_PARAMETERS = Symbol('responseIgnoredTokenParameters');
+export function ignoredTokenParameters(body) {
+  const keys = ['max_tokens', 'max_completion_tokens'].filter(key => body?.[key] !== undefined);
+  const extra = Array.isArray(body?.[RESPONSE_IGNORED_TOKEN_PARAMETERS]) ? body[RESPONSE_IGNORED_TOKEN_PARAMETERS] : [];
+  return extra.length ? [...new Set([...keys, ...extra])] : keys;
+}
 const fail = (code, status = 400, param = null) => { throw protocolError(code, status, param); };
 export const NATIVE_MODELS = Object.freeze(['gemini-neon', 'gemini-carbon', 'gemini-hydrogen']);
 // Temporary compatibility alias while clients migrate from retired gemini-argon to gemini-neon (mode 3). Mode 8 is no longer Argon: it is Gemini 4 Carbon.
@@ -260,7 +266,10 @@ function compatibility(payload, responses = false) {
     // Only retain that a hint was supplied, never its ignored value.
     tokenHints[key] = true;
   }
-  return { ...tokenHints, ...(payload.store === false ? { store: false } : {}), ...(payload.parallel_tool_calls === undefined ? {} : { parallel_tool_calls: payload.parallel_tool_calls }), ...(payload.reasoning_effort === undefined ? {} : {reasoning_effort:payload.reasoning_effort}), ...(reasoning ? { reasoning } : {}), ...(include ? { include } : {}), ...(prompt_cache_key !== undefined ? { prompt_cache_key } : {}), ...(client_metadata ? { client_metadata } : {}) };
+  const responseTokenHints = responses && payload.max_output_tokens !== undefined
+    ? { [RESPONSE_IGNORED_TOKEN_PARAMETERS]: Object.freeze(['max_output_tokens']) }
+    : {};
+  return { ...tokenHints, ...responseTokenHints, ...(payload.store === false ? { store: false } : {}), ...(payload.parallel_tool_calls === undefined ? {} : { parallel_tool_calls: payload.parallel_tool_calls }), ...(payload.reasoning_effort === undefined ? {} : {reasoning_effort:payload.reasoning_effort}), ...(reasoning ? { reasoning } : {}), ...(include ? { include } : {}), ...(prompt_cache_key !== undefined ? { prompt_cache_key } : {}), ...(client_metadata ? { client_metadata } : {}) };
 }
 
 function stripToolAnnotations(tools) {
@@ -434,6 +443,7 @@ export function normalizeChatRequest(payload, { allowAutoModel = false, maxImage
   if (pending.size) fail('PENDING_TOOL_CALLS');
   const body = { ...resolved, ...compat, ...(response_format ? { response_format } : {}), messages, tools: JSON.parse(JSON.stringify(tools)), tool_choice: plainObject(choice) ? { type: 'function', function: { name: policy.forced } } : choice };
   if (payload[RESPONSE_TOOL_IDENTITIES]) body[RESPONSE_TOOL_IDENTITIES] = payload[RESPONSE_TOOL_IDENTITIES];
+  if (payload[RESPONSE_IGNORED_TOKEN_PARAMETERS]) body[RESPONSE_IGNORED_TOKEN_PARAMETERS] = payload[RESPONSE_IGNORED_TOKEN_PARAMETERS];
   if (payload.stream_options !== undefined && payload.stream_options !== null) {
     if (!plainObject(payload.stream_options)) fail('INVALID_STREAM_OPTIONS', 400, 'stream_options');
     keys(payload.stream_options, ['include_usage'], 'stream_options');
@@ -729,7 +739,7 @@ export function writeResponsesResponse(res, result, { stream = false } = {}) {
   res.writeHead(200, { ...streamHeaders, ...thinkingHeaders(result) });
   let sequence = 0;
   const send = (type, data) => res.write('event: ' + type + '\ndata: ' + JSON.stringify({ type, sequence_number: sequence++, ...data }) + '\n\n');
-  const initial = { ...response, status: 'in_progress', output: [] };
+  const initial = { ...response, status: 'in_progress', error: null, incomplete_details: null, output: [], usage: null };
   send('response.created', { response: initial });
   send('response.in_progress', { response: initial });
   output.forEach((item, output_index) => {

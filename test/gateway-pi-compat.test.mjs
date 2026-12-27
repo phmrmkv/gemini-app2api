@@ -120,3 +120,25 @@ test('known Google async processing stubs never complete normally; ordinary text
   const r = await f.api('/v1/chat/completions', { method: 'POST', body: payload('gemini-argon', false) });
   assert.equal(r.status, 200); assert.equal((await r.json()).choices[0].message.content, 'The processing indicator is not a final answer.');
 });
+
+test('Responses max_output_tokens is an ignored replay-safe hint that discloses unenforced token-limit headers in JSON/SSE', async t => {
+  const f = await fixture({ turns: ['OK-JSON', 'OK-SSE', 'OK-PLAIN', 'OK-0', 'OK-NULL', 'OK-STR'] }); t.after(() => f.close());
+  for (const stream of [false, true]) {
+    const r = await f.api('/v1/responses', { method: 'POST', body: { model: 'gemini-argon', input: 'Reply OK.', stream, max_output_tokens: 128 } });
+    assert.equal(r.status, 200);
+    assert.equal(r.headers.get('x-gemini-token-limit'), 'not-enforced');
+    assert.equal(r.headers.get('x-gemini-ignored-parameters'), 'max_output_tokens');
+    await r.text();
+  }
+  const plain = await f.api('/v1/responses', { method: 'POST', body: { model: 'gemini-argon', input: 'Reply OK.', stream: false } });
+  assert.equal(plain.status, 200);
+  assert.equal(plain.headers.get('x-gemini-token-limit'), null);
+  await plain.text();
+  for (const replayHint of [0, null, '128']) {
+    const r = await f.api('/v1/responses', { method: 'POST', body: { model: 'gemini-argon', input: 'Reply OK.', stream: false, max_output_tokens: replayHint } });
+    assert.equal(r.status, 200);
+    assert.equal(r.headers.get('x-gemini-token-limit'), 'not-enforced');
+    assert.equal(r.headers.get('x-gemini-ignored-parameters'), 'max_output_tokens');
+    await r.text();
+  }
+});

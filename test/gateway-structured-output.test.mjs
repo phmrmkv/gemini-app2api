@@ -241,6 +241,8 @@ test('validateStructuredOutputText handles sole markdown fence stripping, reject
 
   assert.equal(validateStructuredOutputText('{"id":1,"status":"ok"}', objFmt), '{"id":1,"status":"ok"}');
   assert.equal(validateStructuredOutputText('```json\n{"id":1,"status":"ok"}\n```', objFmt), '{"id":1,"status":"ok"}');
+  assert.equal(validateStructuredOutputText('```JSON\n{"id":1,"status":"ok"}\n```', objFmt), '{"id":1,"status":"ok"}');
+  assert.equal(validateStructuredOutputText('```json \n{"id":1,"status":"ok"}\n```', objFmt), '{"id":1,"status":"ok"}');
   assert.equal(validateStructuredOutputText('  ```\r\n{"id":1,"status":"ok"}\r\n```  ', schemaFmt), '{"id":1,"status":"ok"}');
 
   // Prose outside fence, multiple fences, wrong fence tag, inline fence, invalid/duplicate JSON -> 502 INVALID_STRUCTURED_OUTPUT_JSON

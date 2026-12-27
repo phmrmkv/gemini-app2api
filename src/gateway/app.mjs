@@ -4,7 +4,7 @@ import crypto from "node:crypto";
 import net from "node:net";
 import { TextDecoder } from "node:util";
 import * as protocol from "../native-provider.mjs";
-import { CANONICAL_PROMPT_CHARS, CANONICAL_IMAGE_COUNT } from "../openai-contract.mjs";
+import { CANONICAL_PROMPT_CHARS, CANONICAL_IMAGE_COUNT, ignoredTokenParameters } from "../openai-contract.mjs";
 import { RESPONSE_TOOL_IDENTITIES } from "../responses-tool-namespaces.mjs";
 import { Security } from "./security.mjs";
 import { openDirectTurn } from "./native-transport.mjs";
@@ -548,7 +548,7 @@ export function createGateway({
     const requestTimings = createRequestTimings();
     const delivery = createResponseDelivery(res, { route, stream: outputStreaming, model: canonical.model,
       thinkingLevel: canonical.thinking_level, reasoningEffort: canonical.reasoning_effort ?? canonical.reasoning?.effort,
-      ignoredTokenParameters: ['max_tokens', 'max_completion_tokens'].filter(key => canonical[key] !== undefined),
+      ignoredTokenParameters: ignoredTokenParameters(canonical),
       includeUsage: body.stream_options?.include_usage === true, parallelToolCalls: canonical.parallel_tool_calls ?? true,
       responseToolIdentities: canonical[RESPONSE_TOOL_IDENTITIES],
       promptChars: canonical[CANONICAL_PROMPT_CHARS] ?? 0, imageCount: canonical[CANONICAL_IMAGE_COUNT] ?? 0,
@@ -662,11 +662,20 @@ export function createGateway({
       }
       await delivery.complete(result);
     } catch (error) {
-      if (controller.signal.reason?.code === 'REQUEST_DEADLINE') {
-        error = Object.assign(fault('NATIVE_TURN_TIMEOUT', 504), { nativeEvidence: error.nativeEvidence });
-      } else if (controller.signal.reason?.code === 'SERVER_SHUTDOWN') {
-        error = Object.assign(fault('SERVER_SHUTDOWN', 503), { nativeEvidence: error.nativeEvidence });
-        if (!res.headersSent) res.setHeader('Retry-After', '2');
+      if (controller.signal.reason?.code === 'REQUEST_DEADLINE' || controller.signal.reason?.code === 'SERVER_SHUTDOWN') {
+        const preserved = {
+          nativeEvidence: error?.nativeEvidence,
+          ...(error?.unverifiedOutput !== undefined ? { unverifiedOutput: error.unverifiedOutput } : {}),
+          ...(error?.partialResult !== undefined ? { partialResult: error.partialResult } : {}),
+          ...(error?.postOutputIdleStall !== undefined ? { postOutputIdleStall: error.postOutputIdleStall } : {}),
+          ...(error?.postToolIdleStall !== undefined ? { postToolIdleStall: error.postToolIdleStall } : {}),
+        };
+        if (controller.signal.reason.code === 'REQUEST_DEADLINE') {
+          error = Object.assign(fault('NATIVE_TURN_TIMEOUT', 504), preserved);
+        } else {
+          error = Object.assign(fault('SERVER_SHUTDOWN', 503), preserved);
+          if (!res.headersSent) res.setHeader('Retry-After', '2');
+        }
       }
       status =
         Number.isInteger(error.status) &&
