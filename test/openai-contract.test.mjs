@@ -272,6 +272,28 @@ test('only inert SDK metadata is accepted and omitted assistant content canonica
   invalid(() => normalizeResponsesRequest({ input: [{ role: 'assistant', content: [{ type: 'output_text', text: 'x', parsed: {} }] }] }));
 });
 
+test('SDK model_dump replay ignores inert assistant nulls and still rejects values and other roles', () => {
+  const dump = { role: 'assistant', content: 'ola', refusal: null, parsed: null, annotations: null, audio: null, function_call: null, tool_calls: null, reasoning: null, reasoning_content: null };
+  const clean = { role: 'assistant', content: 'ola' };
+  assert.deepEqual(normalizeChatRequest({ messages: [user, dump, user] }).messages[1], clean);
+  assert.deepEqual(normalizeChatRequest({ messages: [user, dump, user], native_search: true }).messages[1], clean);
+
+  invalid(() => normalizeChatRequest({ messages: [{ ...clean, audio: {} }] }), 'UNSUPPORTED_PARAMETER', 'messages.audio');
+  invalid(() => normalizeChatRequest({ messages: [{ ...clean, function_call: { name: 'x', arguments: '{}' } }] }), 'UNSUPPORTED_PARAMETER', 'messages.function_call');
+  invalid(() => normalizeChatRequest({ messages: [{ ...clean, tool_calls: [] }] }), 'INVALID_TOOL_CALL');
+  for (const role of ['user', 'system', 'developer']) {
+    const message = { role, content: 'x' };
+    invalid(() => normalizeChatRequest({ messages: [{ ...message, tool_calls: null }] }), 'INVALID_TOOL_CALL');
+    invalid(() => normalizeChatRequest({ messages: [{ ...message, annotations: null }] }), 'UNSUPPORTED_ANNOTATIONS');
+    for (const key of ['audio', 'function_call']) invalid(() => normalizeChatRequest({ messages: [{ ...message, [key]: null }] }), 'UNSUPPORTED_PARAMETER', `messages.${key}`);
+  }
+  for (const [key, code] of [['tool_calls', 'INVALID_TOOL_CALL'], ['annotations', 'UNSUPPORTED_ANNOTATIONS'], ['audio', 'UNSUPPORTED_PARAMETER'], ['function_call', 'UNSUPPORTED_PARAMETER']]) {
+    invalid(() => normalizeChatRequest({ messages: [...history.slice(0, 2), { ...history[2], [key]: null }], tools: [tool] }), code);
+  }
+  invalid(() => normalizeChatRequest({ messages: [user, { role: 'assistant', tool_calls: null }] }), 'INVALID_MESSAGE_CONTENT');
+  invalid(() => normalizeChatRequest({ messages: [user, { role: 'assistant', content: null, tool_calls: null }] }), 'INVALID_MESSAGE_CONTENT');
+});
+
 test('aggregate request work is bounded before normalization and non-JSON/cyclic shapes fail safely', () => {
   invalid(() => normalizeChatRequest({ messages: Array(22).fill({ role: 'user', content: 'x'.repeat(200000) }) }), 'REQUEST_TOO_LARGE');
   const cyclic = { type: 'object', properties: {} }; cyclic.properties.self = cyclic;

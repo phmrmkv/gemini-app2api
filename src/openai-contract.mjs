@@ -381,7 +381,7 @@ export function normalizeChatRequest(payload, { allowAutoModel = false, maxImage
     if (resolved.model !== 'gemini-neon' || resolved.thinking_level !== 2) fail('UNSUPPORTED_NATIVE_SEARCH_MODE');
     if (response_format) fail('NATIVE_SEARCH_RESPONSE_FORMAT_CONFLICT');
     if ((payload.tools !== undefined && (!Array.isArray(payload.tools) || payload.tools.length)) || (payload.tool_choice !== undefined && payload.tool_choice !== 'auto') || payload.parallel_tool_calls !== undefined) fail('NATIVE_SEARCH_TOOL_CONFLICT');
-    if (Array.isArray(payload.messages) && payload.messages.some(message => message?.role === 'tool' || message?.tool_calls !== undefined || message?.tool_call_id !== undefined)) fail('NATIVE_SEARCH_TOOL_HISTORY_UNSUPPORTED');
+    if (Array.isArray(payload.messages) && payload.messages.some(message => message?.role === 'tool' || (message?.tool_calls !== undefined && !(message.role === 'assistant' && message.tool_calls === null)) ||message?.tool_call_id !== undefined)) fail('NATIVE_SEARCH_TOOL_HISTORY_UNSUPPORTED');
   }
   const tools = stripToolAnnotations(payload.tools === undefined ? [] : payload.tools);
   const choice = payload.tool_choice === undefined ? 'auto' : payload.tool_choice;
@@ -390,7 +390,7 @@ export function normalizeChatRequest(payload, { allowAutoModel = false, maxImage
   if (payload.messages.length > MAX_MESSAGES) fail('REQUEST_TOO_LARGE', 413, 'messages');
   const pending = new Set(), seen = new Set();
   const messages = payload.messages.map(message => {
-    keys(message, ['role', 'content', 'name', 'tool_calls', 'tool_call_id', 'refusal', 'parsed', 'annotations', 'reasoning_content', 'reasoning'], 'messages');
+    keys(message, ['role', 'content', 'name', 'tool_calls', 'tool_call_id', 'refusal', 'parsed', 'annotations', 'reasoning_content', 'reasoning', 'audio', 'function_call'], 'messages');
     const role = message.role;
     if (!['system', 'developer', 'user', 'assistant', 'tool'].includes(role)) fail('UNSUPPORTED_ROLE');
     if (message.name !== undefined && message.name !== null) {
@@ -398,9 +398,9 @@ export function normalizeChatRequest(payload, { allowAutoModel = false, maxImage
         fail('INVALID_MESSAGE_NAME', 400, 'messages.name');
       }
     }
-    // SDK stream accumulators attach null parsing/refusal metadata on replay.
-    // Only inert null is accepted; structured/refusal content is unsupported.
-    for (const key of ['refusal', 'parsed']) if (message[key] !== undefined && (role !== 'assistant' || message[key] !== null)) fail('UNSUPPORTED_PARAMETER', 400, `messages.${key}`);
+    // SDK stream accumulators and message dumps attach null metadata on replay.
+    // Only inert null is accepted; structured/refusal/audio/legacy function content is unsupported.
+    for (const key of ['refusal', 'parsed', 'audio', 'function_call']) if (message[key] !== undefined && (role !== 'assistant' || message[key] !== null)) fail('UNSUPPORTED_PARAMETER', 400, `messages.${key}`);
     // OpenAI-compatible reasoning clients (OpenClaw, DeepSeek/LiteLLM, Pi) replay
     // assistant reasoning_content/reasoning strings or null on historical turns.
     // Validate UTF-8/bounds and strip before canonical prompt construction.
@@ -414,14 +414,16 @@ export function normalizeChatRequest(payload, { allowAutoModel = false, maxImage
     }
     if (message.annotations !== undefined) {
       if (role !== 'assistant') fail('UNSUPPORTED_ANNOTATIONS');
-      validateReplayAnnotations(message.annotations, { chat: true });
+      if (message.annotations !== null) validateReplayAnnotations(message.annotations, { chat: true });
     }
     if (pending.size && role !== 'tool') fail('PENDING_TOOL_CALLS');
     if (role !== 'assistant' && message.tool_calls !== undefined) fail('INVALID_TOOL_CALL');
     if (role !== 'tool' && message.tool_call_id !== undefined) fail('INVALID_TOOL_RESULT');
-    const messageContent = role === 'assistant' && message.content === undefined && message.tool_calls !== undefined ? null : message.content;
+    const messageContent = role === 'assistant' && message.content === undefined && message.tool_calls != null ? null : message.content;
+    // A null tool_calls is absent: it must not leave a null-content turn standing in for a call.
+    if (role === 'assistant' && message.tool_calls === null && messageContent === null) fail('INVALID_MESSAGE_CONTENT');
     const normalized = { role, content: content(messageContent, { assistant: role === 'assistant', user: role === 'user', imageCache }) };
-    if (role === 'assistant' && message.tool_calls !== undefined) {
+    if (role === 'assistant' && message.tool_calls != null) {
       if (!Array.isArray(message.tool_calls) || !message.tool_calls.length || message.tool_calls.length > 32) fail('INVALID_TOOL_CALL');
       normalized.tool_calls = message.tool_calls.map(call => {
         keys(call, ['id', 'type', 'function'], 'messages.tool_calls'); keys(call.function, ['name', 'arguments'], 'messages.tool_calls.function');
