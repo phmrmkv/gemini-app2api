@@ -38,6 +38,21 @@ test('supports object/string unions, nullable and nested array unions', () => {
   assert.equal(validatePromptToolArguments(null,{type:'string',nullable:true}),true);
 });
 
+test('accepts finite integer tool arguments beyond the safe integer range', () => {
+  const compiled = compilePromptTools([tool('calculate', {
+    type: 'object',
+    properties: { value: { type: ['integer', 'null'] } },
+    required: ['value'],
+  })]).get('calculate').parameters;
+
+  for (const value of [2 ** 53, -(2 ** 53), 1e20, Number.MAX_VALUE, null]) {
+    assert.equal(validatePromptToolArguments({ value }, compiled), true);
+  }
+  for (const value of [0.5, Infinity, '9007199254740992', true]) {
+    rejectsCode(() => validatePromptToolArguments({ value }, compiled), 'TOOL_ARGUMENT_SCHEMA_MISMATCH');
+  }
+});
+
 test('supports constraints, additional property schemas, wildcard patterns, and local refs', () => {
   const s={type:'object',properties:{count:{type:'integer',minimum:2,maximum:8,multipleOf:2},name:{type:'string',minLength:1,maxLength:4}},required:['count','name'],additionalProperties:{type:'boolean'}};
   assert.equal(validatePromptToolArguments({count:4,name:'é',extra:true},s),true);

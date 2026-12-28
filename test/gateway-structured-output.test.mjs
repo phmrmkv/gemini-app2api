@@ -235,6 +235,27 @@ test('buildStructuredOutputInstruction injects constraints and native_search con
   );
 });
 
+test('structured output accepts finite integers beyond the safe integer range and enforces numeric constraints', () => {
+  const boundary = 2 ** 53;
+  const format = normalizeChatResponseFormat({
+    type: 'json_schema',
+    json_schema: {
+      name: 'large_integer',
+      schema: { type: 'integer', minimum: boundary, maximum: 1e20, multipleOf: 4 },
+    },
+  });
+
+  for (const json of ['9007199254740992', '1e20']) {
+    assert.equal(validateStructuredOutputText(json, format), json);
+  }
+  for (const json of ['9007199254740988', '9007199254740994', '1e21', '"9007199254740992"']) {
+    assert.throws(() => validateStructuredOutputText(json, format), {
+      code: 'STRUCTURED_OUTPUT_SCHEMA_MISMATCH',
+      status: 502,
+    });
+  }
+});
+
 test('validateStructuredOutputText handles sole markdown fence stripping, rejects surrounding prose, duplicates and schema mismatches', () => {
   const objFmt = { type: 'json_object' };
   const schemaFmt = normalizeChatResponseFormat({ type: 'json_schema', json_schema: { name: 'item', schema: itemSchema } });
